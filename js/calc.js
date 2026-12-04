@@ -1,4 +1,4 @@
-// Berechnung nach den Formeln der Vorlage "Reisekostenabrechnung"
+// Berechnung nach den Formeln der Excel-Vorlage „Reisekostenabrechnung“
 // Alle Datumswerte als ISO-String "YYYY-MM-DD", gerechnet in UTC.
 
 // Tabelle "Daten" (B = An-/Abreise & ab 8 Std., C = 24 Std., D = Übernachtungspauschale)
@@ -27,7 +27,7 @@ export function setLaender(tab) {
 export const KATEGORIEN = {
   tanken:             { label: 'Tanken',              short: 'Tanken' },
   material_baustelle: { label: 'Material – Baustelle', short: 'Mat. Baustelle' },
-  material_Firma:      { label: 'Material – Firma',     short: 'Mat. Firma' },
+  material_firma:      { label: 'Material – Firma',     short: 'Mat. Firma' },
   bewirtung:          { label: 'Bewirtung',           short: 'Bewirtung' },
   hotel:              { label: 'Hotel',               short: 'Hotel' },
   auslagen:           { label: 'Auslagen (Bahn, Flug, Parken …)', short: 'Auslagen' },
@@ -121,14 +121,14 @@ export function computeWeek(trip, receipts, monday, settings = {}, ctx = {}) {
   const weekEnd = addDays(monday, 6);
   const wr = receipts.filter((rc) => !rc.excluded && (() => { const d = receiptDate(trip, rc); return d >= monday && d <= weekEnd; })());
   const z = () => [0, 0, 0, 0, 0, 0, 0];
-  const einkauf = { baustelle: z(), Firma: z(), bewirtung: z(), sonstige: z() };
+  const einkauf = { baustelle: z(), firma: z(), bewirtung: z(), sonstige: z() };
   const hotelBuchungSelbst = multi && trip.uebernachtung === 'hotel' && trip.hotelBuchung === 'selbst';
   let hotelAusgelegt = 0;
   const fahrzeuge = []; // [{kennzeichen, kmStand, tanken[7]}]
   for (const rc of wr) {
     const idx = daysBetween(monday, receiptDate(trip, rc));
     const amt = Number(rc.amount) || 0;
-    switch (rc.category) {
+    switch (/^material_/.test(rc.category) && rc.category !== 'material_baustelle' ? 'material_firma' : rc.category) { // alte Schlüssel
       case 'tanken': {
         const kz = (rc.kennzeichen || trip.kennzeichen || '').trim();
         let f = fahrzeuge.find((x) => x.kennzeichen === kz);
@@ -138,7 +138,7 @@ export function computeWeek(trip, receipts, monday, settings = {}, ctx = {}) {
         break;
       }
       case 'material_baustelle': einkauf.baustelle[idx] = r2(einkauf.baustelle[idx] + amt); break;
-      case 'material_Firma': einkauf.Firma[idx] = r2(einkauf.Firma[idx] + amt); break;
+      case 'material_firma': einkauf.firma[idx] = r2(einkauf.firma[idx] + amt); break;
       case 'bewirtung': einkauf.bewirtung[idx] = r2(einkauf.bewirtung[idx] + amt); break;
       case 'hotel':
         if (hotelBuchungSelbst) { hotelAusgelegt = r2(hotelAusgelegt + amt); break; }
@@ -180,8 +180,8 @@ export function computeWeek(trip, receipts, monday, settings = {}, ctx = {}) {
   t.pausch = sum(days.map((d) => d.pausch));
   t.abzug = sum(days.map((d) => d.abzug));
   t.spesenGesamt = r2(t.spesen - t.abzug);
-  t.baustelle = sum(einkauf.baustelle); t.Firma = sum(einkauf.Firma); t.bewirtung = sum(einkauf.bewirtung); t.sonstige = sum(einkauf.sonstige);
-  t.belege = r2(t.baustelle + t.Firma + t.bewirtung + t.sonstige);
+  t.baustelle = sum(einkauf.baustelle); t.firma = sum(einkauf.firma); t.bewirtung = sum(einkauf.bewirtung); t.sonstige = sum(einkauf.sonstige);
+  t.belege = r2(t.baustelle + t.firma + t.bewirtung + t.sonstige);
   t.hotel = hotel.summe;
   fahrzeuge.forEach((f) => { f.summe = sum(f.tanken); });
   t.fahrzeug = sum(fahrzeuge.slice(0, 2).map((f) => f.summe));

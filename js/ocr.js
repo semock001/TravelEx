@@ -153,7 +153,7 @@ const RULES = [
   { cat: 'tanken', re: /\b(aral|shell|esso|totalenergies|total tankstelle|jet\b|agip|eni\b|avia|omv|star tankstelle|hem\b|bft|westfalen|orlen|tamoil|q1\b|tankstelle|diesel|super e10|super e5|superbenzin|adblue|zapfs[äa]ule|kraftstoff)/i },
   { cat: 'hotel', re: /\b(hotel|motel|pension|gasthof|gästehaus|übernachtung|uebernachtung|logis|booking\.com|hrs\b|ibis|b&b hotels|motel one|airbnb|zimmer\s?\d|anreise|abreise)/i },
   { cat: 'material_baustelle', re: /\b(bauhaus|hornbach|obi\b|toom|hagebau|hellweg|globus baumarkt|würth|wuerth|conrad|reichelt|sonepar|rexel|zajadacz|elektro|baumarkt|kabel|schrauben|eisenwaren|werkzeug|hela\b|baywa)/i },
-  { cat: 'auslagen', re: /\b(deutsche bahn|db vertrieb|db fernverkehr|bahn\.de|lufthansa|eurowings|ryanair|condor|flughafen|airport|parkhaus|parken|parkticket|apcoa|contipark|q-park|taxi|uber|flixbus|üstra|üstra|ticket|fahrkarte|maut|vignette|)/i },
+  { cat: 'auslagen', re: /\b(deutsche bahn|db vertrieb|db fernverkehr|bahn\.de|lufthansa|eurowings|ryanair|condor|flughafen|airport|parkhaus|parken|parkticket|apcoa|contipark|q-park|taxi|uber|flixbus|üstra|ticket|fahrkarte|maut|vignette)/i },
   { cat: 'bewirtung', re: /\b(restaurant|gaststätte|gaststaette|bewirtung|ristorante|pizzeria|trattoria|bistro|brauhaus|steakhouse|gasthaus|wirtshaus|café|cafe\b)/i },
 ];
 

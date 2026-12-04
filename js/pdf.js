@@ -118,7 +118,7 @@ function drawSheet(page, fonts, s) {
   text('A', 'B', 28, `- ${s.firma || 'Firma'} (Verbleib bei ${s.firma || 'Firma'})`, { size: 9.5 });
   text('A', 'B', 29, 'Bewirtungsbeleg', { bold: true, size: 11 });
   text('A', 'B', 30, 'sonstige Belege', { bold: true, size: 11 });
-  const ek = [['baustelle', 27], ['Firma', 28], ['bewirtung', 29], ['sonstige', 30]];
+  const ek = [['baustelle', 27], ['firma', 28], ['bewirtung', 29], ['sonstige', 30]];
   for (const [k, r] of ek) {
     s.einkauf[k].forEach((v, i) => { if (v) text(DAYCOLS[i], DAYCOLS[i], r, num(v), { size: 8.5, align: 'right' }); });
     text('K', 'K', r, eur(s.totals[k]), { size: 10, align: 'right' });

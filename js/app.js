@@ -14,7 +14,7 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '2.7';
+export const APP_VERSION = '2.8';
 export const APP_DATE = '04.12.2026';
 const DEFAULTS = { pauschalenExtra: [], pauschalenHidden: [], cloud: { provider: 'none' }, gClientId: '', dbxKey: '', lastBackup: null, autoBackup: true, theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
@@ -206,7 +206,7 @@ function newTripDialog() {
   const nextMon = C.addDays(C.mondayOf(today()), 7);
   const thisMon = C.mondayOf(today());
   dialog(`<h3>Neue Reise</h3>
-    <label class="f"><span>Name / Vorgang</span><input type="text" id="nName" list="dlNames" placeholder="z. B. Musterstadt" autocomplete="off"></label>
+    <label class="f"><span>Name / Vorgang</span><input type="text" id="nName" list="dlNames" placeholder="z. B. Baustelle Musterstadt" autocomplete="off"></label>
     <label class="f"><span>nach (Ort)</span><input type="text" id="nNach" list="dlNach" autocomplete="off"></label>
     ${personSelect('nPerson', '')}
     <div class="grid2"><label class="f"><span>von</span><input type="date" id="nVon" value="${today()}"></label><label class="f"><span>bis</span><input type="date" id="nBis" value="${today()}"></label></div>
@@ -1243,6 +1243,7 @@ function applyRates() {
   await loadRates();
   // hängengebliebene Erkennungen (App während Erkennung geschlossen)
   for (const r of S.receipts) if (r.status === 'processing') { r.status = 'check'; await db.put('receipts', r); }
+  for (const r of S.receipts) if (/^material_/.test(r.category || '') && !C.KATEGORIEN[r.category]) { r.category = 'material_firma'; await db.put('receipts', r); }
   render();
   setTimeout(autoBackupCheck, 3000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') {

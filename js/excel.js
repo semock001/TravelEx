@@ -112,7 +112,7 @@ export async function buildXlsx(templateBuf, sheet, landRate) {
     }
     const e = sheet.einkauf;
     if (e.baustelle[i]) set(c + '27', e.baustelle[i]);
-    if (e.Firma[i]) set(c + '28', e.Firma[i]);
+    if (e.firma[i]) set(c + '28', e.firma[i]);
     if (e.bewirtung[i]) set(c + '29', e.bewirtung[i]);
     if (e.sonstige[i]) set(c + '30', e.sonstige[i]);
   });
@@ -137,11 +137,18 @@ export async function buildXlsx(templateBuf, sheet, landRate) {
   // Ansicht oben links beginnen
   xml = xml.replace(/ topLeftCell="[A-Z]+\d+"/, '').replace(/<selection [^>]*\/>/, '<selection activeCell="B4" sqref="B4"/>');
   // Firmenname in Texten der Vorlage einsetzen (Titel, Einkauf, Formel "an … zu zahlen")
+  // Firmenbezeichnung der Vorlage aus dem Titel „Reisekostenabrechnung <Name>“ ermitteln und überall ersetzen
   const firma = (sheet.firma || 'Firma').trim();
-  xml = xml.replace(/<f>[^<]*<\/f>/g, (f) => f.replace(/\b(Firma|Firma)\b/g, esc(firma.replace(/"/g, '""'))));
-  zip.file(SHEET, xml);
   const ssF = zip.file('xl/sharedStrings.xml');
-  if (ssF) zip.file('xl/sharedStrings.xml', (await ssF.async('string')).replace(/(<t[^>]*>)([^<]*)(<\/t>)/g, (m, a, t, b) => a + t.replace(/\b(Firma|Firma)\b/g, esc(firma)) + b));
+  let ssx = ssF ? await ssF.async('string') : '';
+  const tok = (ssx.match(/<t[^>]*>Reisekostenabrechnung ([^<]+)<\/t>/) || [])[1]?.trim();
+  if (tok && tok !== firma) {
+    const re = new RegExp(`(^|[^\\wÄÖÜäöüß])${tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\wÄÖÜäöüß])`, 'g');
+    xml = xml.replace(/<f>[^<]*<\/f>/g, (f) => f.replace(re, (m0, p1) => p1 + esc(firma.replace(/"/g, '""'))));
+    ssx = ssx.replace(/(<t[^>]*>)([^<]*)(<\/t>)/g, (m, a, t, b) => a + t.replace(re, (m0, p1) => p1 + esc(firma)) + b);
+    zip.file('xl/sharedStrings.xml', ssx);
+  }
+  zip.file(SHEET, xml);
 
   let wb = await zip.file('xl/workbook.xml').async('string');
   wb = wb.replace(/<calcPr([^>]*?)\/>/, (a, attrs) => `<calcPr${attrs.replace(/\s*fullCalcOnLoad="[^"]*"/, '')} fullCalcOnLoad="1"/>`);

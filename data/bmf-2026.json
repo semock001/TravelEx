@@ -1,5 +1,9 @@
 {
  "quelle": "BMF-Schreiben vom 5. Dezember 2025, IV C 5 - S 2353/00094/007/012, BStBl I 2025 S. 2078 – Pauschbeträge für Verpflegungsmehraufwendungen und Übernachtungskosten im Ausland",
+ "pdf": "bmf-2026.pdf",
+ "pdfSha256": "d3a2346fe7fc09c22fd4c7503f3cab40ba7988444187986db2c1a59051e5649e",
+ "pdfHerkunft": "https://www.ihk-muenchen.de/ihk/documents/Recht-Steuern/Steuerrecht/Einkommensteuer/2025-12-05-steuerliche-behandlung-reisekosten-2026.pdf",
+ "geprueft": "Alle 214 Einträge maschinell gegen die Anlage der PDF (Seiten 4–10) abgeglichen, 0 Abweichungen (04.12.2026).",
  "gueltigAb": "2026-01-01",
  "jahr": 2026,
  "spalten": {
@@ -303,8 +307,8 @@
    "u": 127
   },
   {
-   "kurz": "Côte d'Ivoire",
-   "land": "Côte d'Ivoire",
+   "kurz": "Côte d’Ivoire",
+   "land": "Côte d’Ivoire",
    "ort": "",
    "c": 60,
    "b": 40,
@@ -385,7 +389,7 @@
   {
    "kurz": "Frankreich – Paris (+ Dép. 77, 78, 91–95)",
    "land": "Frankreich",
-   "ort": "Paris sowie die Departements 77, 78, 91 bis 95",
+   "ort": "Paris sowie die Departments 77, 78, 91 bis 95",
    "c": 58,
    "b": 39,
    "u": 159
@@ -1226,32 +1230,32 @@
    "u": 79
   },
   {
-   "kurz": "São Tomé – Principe",
-   "land": "São Tomé – Principe",
+   "kurz": "São Tomé – Príncipe",
+   "land": "São Tomé – Príncipe",
    "ort": "",
    "c": 36,
    "b": 24,
    "u": 147
   },
   {
-   "kurz": "Saudi Arabien – Djidda",
-   "land": "Saudi Arabien",
+   "kurz": "Saudi-Arabien – Djidda",
+   "land": "Saudi-Arabien",
    "ort": "Djidda",
    "c": 57,
    "b": 38,
    "u": 181
   },
   {
-   "kurz": "Saudi Arabien – Riad",
-   "land": "Saudi Arabien",
+   "kurz": "Saudi-Arabien – Riad",
+   "land": "Saudi-Arabien",
    "ort": "Riad",
    "c": 56,
    "b": 37,
    "u": 186
   },
   {
-   "kurz": "Saudi Arabien – im Übrigen",
-   "land": "Saudi Arabien",
+   "kurz": "Saudi-Arabien – im Übrigen",
+   "land": "Saudi-Arabien",
    "ort": "im Übrigen",
    "c": 56,
    "b": 37,

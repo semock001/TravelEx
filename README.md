@@ -24,6 +24,9 @@ die gewohnten Excel-Listen (eine pro Vorgang und Woche) und ein PDF zur Abgabe, 
 - **Filter & Suche** in der Übersicht, **∑ Auswertung** je Monat/Jahr mit offenen Beträgen und Vorschüssen.
 - **Beleg-Zuordnung:** Beim Hinzufügen über die Startseite Reise wählen oder „Automatisch“ (nur eigene Reisen nach Belegdatum; bei mehreren passenden Reisen wird der Beleg zum Prüfen markiert).
 
+## Auslandspauschalen (BMF)
+`data/bmf-2026.json` enthält die vollständige Übersicht des BMF-Schreibens vom 5.12.2025 (214 Länder/Orte), `data/bmf-2026.pdf` das Original zum Nachprüfen (SHA-256 in der JSON). Die Werte wurden maschinell gegen die Anlage abgeglichen. In der App: *Einstellungen → Pauschalen → ＋ Aus BMF-Tabelle*, nur gewählte Einträge werden übernommen.
+
 ## Zuordnung in der Excel-Liste
 | App | Excel |
 |---|---|

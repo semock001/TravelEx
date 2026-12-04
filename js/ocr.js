@@ -96,7 +96,7 @@ export async function renderPdfPagesAsJpeg(blob) { // Fallback, falls pdf-lib ei
 const MONATE = { jan: 1, feb: 2, mär: 3, maer: 3, mar: 3, mrz: 3, apr: 4, mai: 5, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, dez: 12, dec: 12 };
 const pad = (n) => String(n).padStart(2, '0');
 
-function findDate(text) {
+function findDate(text, us = false) {
   const now = new Date(); const maxT = now.getTime() + 2 * 86400000; const minYear = now.getFullYear() - 3;
   const cands = [];
   const push = (y, m, d, idx) => {
@@ -107,7 +107,7 @@ function findDate(text) {
   };
   let m;
   const re1 = /(?<!\d)(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4}|\d{2})(?!\d)/g;
-  while ((m = re1.exec(text))) push(+m[3], +m[2], +m[1], m.index);
+  while ((m = re1.exec(text))) { if (us && m[0].includes('/')) push(+m[3], +m[1], +m[2], m.index); else push(+m[3], +m[2], +m[1], m.index); }
   const re2 = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g;
   while ((m = re2.exec(text))) push(+m[1], +m[2], +m[3], m.index);
   const re3 = /(?<!\d)(\d{1,2})\.?\s*(jan|feb|mär|maer|mar|mrz|apr|mai|may|jun|jul|aug|sep|okt|oct|nov|dez|dec)[a-zä]*\.?,?\s*(\d{4})/gi;
@@ -117,7 +117,7 @@ function findDate(text) {
   return cands[0]?.iso || '';
 }
 
-const AMOUNT_RE = /(?<![\d,.])-?\s?((?:\d{1,3}(?:[. ]\d{3})+|\d{1,5})[,.]\d{2})(?!\d)(\s?(?:€|eur))?/gi;
+const AMOUNT_RE = /(?<![\d,.])-?\s?((?:\d{1,3}(?:[., ]\d{3})+|\d{1,5})[,.]\d{2})(?!\d)(\s?(?:€|eur|usd|\$|£|chf|gbp|pln|zł))?/gi;
 const toNum = (s) => { s = s.replace(/\s/g, ''); const int = s.slice(0, -3).replace(/[.,]/g, ''); return parseFloat(int + '.' + s.slice(-2)) || 0; };
 
 function findAmount(text) {
@@ -131,7 +131,7 @@ function findAmount(text) {
     while ((m = AMOUNT_RE.exec(ln))) {
       const v = toNum(m[1]); if (!v || v > 20000) continue;
       const prevLabel = i > 0 && !/\d[,.]\d{2}/.test(lines[i - 1]) ? lines[i - 1] : '';
-      all.push({ v, i, euro: !!m[2] || /€|eur/i.test(ln), strong: strong.test(ln) || strong.test(prevLabel), pay: pay.test(ln) || pay.test(prevLabel), bad: bad.test(ln) });
+      all.push({ v, i, euro: !!m[2] || /€|eur|\$|usd|£|chf/i.test(ln), strong: strong.test(ln) || strong.test(prevLabel), pay: pay.test(ln) || pay.test(prevLabel), bad: bad.test(ln) });
     }
   });
   if (!all.length) return 0;
@@ -170,9 +170,19 @@ function findMerchant(text) {
   return '';
 }
 
+// Währung erkennen (EUR, wenn nichts anderes eindeutig überwiegt)
+export const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'PLN', 'CZK', 'DKK', 'SEK', 'NOK', 'HUF', 'CAD', 'JPY', 'CNY'];
+function findCurrency(t) {
+  const cnt = (re) => (t.match(re) || []).length;
+  const c = { EUR: cnt(/€|\bEUR\b/g), USD: cnt(/\$|\bUSD\b/g), GBP: cnt(/£|\bGBP\b/g), CHF: cnt(/\bCHF\b|\bFr\.\s?\d/g), PLN: cnt(/zł|\bPLN\b/gi), CZK: cnt(/Kč|\bCZK\b/g), DKK: cnt(/\bDKK\b/g), SEK: cnt(/\bSEK\b/g), NOK: cnt(/\bNOK\b/g), HUF: cnt(/\bHUF\b|\bFt\b/g), CAD: cnt(/\bCAD\b|C\$/g) };
+  const best = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
+  return best[1] > c.EUR ? best[0] : 'EUR';
+}
+
 export function parseReceipt(text) {
   const t = text || '';
-  const r = { date: findDate(t), amount: findAmount(t), merchant: findMerchant(t), category: '', vat: '', liters: '' };
+  const currency = findCurrency(t);
+  const r = { currency, date: findDate(t, currency === 'USD' || currency === 'CAD'), amount: findAmount(t), merchant: findMerchant(t), category: '', vat: '', liters: '' };
   for (const rule of RULES) if (rule.re.test(t)) { r.category = rule.cat; break; }
   const vat = t.match(/(?<!\d)(19|7)[,.]?0{0,2}\s?%/);
   if (vat) r.vat = vat[1];

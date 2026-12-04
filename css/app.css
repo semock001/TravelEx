@@ -145,3 +145,10 @@ html[data-theme="dark"] {
 }
 html[data-theme="dark"] .top { background: #0f4655; }
 html[data-theme="dark"] .preview, html[data-theme="dark"] .rc .th img { filter: brightness(.92); }
+.filters { display: grid; gap: 8px; margin-bottom: 6px; }
+.filters .seg { margin-bottom: 0; }
+.wk.colleague { background: var(--colleague); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
+.sumtbl.stat { font-size: .8rem; }
+.sumtbl.stat td { padding: 5px 4px; text-align: right; white-space: nowrap; }
+.sumtbl.stat td:first-child { text-align: left; padding-left: 0; }
+.sumtbl.stat tr:first-child td { color: var(--muted); font-size: .8rem; font-weight: 600; }

@@ -1,6 +1,6 @@
 import { db, uid, requestPersist } from './db.js';
 import * as C from './calc.js';
-import { prepareFile, recognize, parseReceipt, renderPdfPagesAsJpeg } from './ocr.js';
+import { prepareFile, recognize, parseReceipt, renderPdfPagesAsJpeg, CURRENCIES } from './ocr.js';
 import { buildXlsx, readRates } from './excel.js';
 import { buildPdf } from './pdf.js';
 
@@ -13,7 +13,7 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '2.0';
+export const APP_VERSION = '2.1';
 export const APP_DATE = '04.12.2026';
 const DEFAULTS = { theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
@@ -107,6 +107,7 @@ window.addEventListener('hashchange', render);
 $('#btnBack').onclick = () => go('#/');
 $('#btnSettings').onclick = () => go('#/settings');
 $('#btnExport').onclick = () => go('#/export');
+$('#btnStats').onclick = () => go('#/stats');
 
 function setHeader(title, back) { $('#title').textContent = title; $('#btnBack').hidden = !back; }
 function render() {
@@ -116,6 +117,8 @@ function render() {
   if (view === 'trip' && tripById(id)) return renderTrip(tripById(id));
   if (view === 'export') return renderExport(id);
   if (view === 'settings') return renderSettings();
+  if (view === 'stats') return renderStats();
+  if (view === 'share') return receiveShared();
   return renderList();
 }
 
@@ -129,12 +132,25 @@ function dateRange(von, bis) {
 }
 const saldoHtml = (v) => `<span class="sum ${v > 0 ? 'neg' : ''}">${v > 0 ? '-' : ''}${C.fmtEur(Math.abs(v))}</span>`;
 
+const F = { who: 'all', q: '' };
+function groupMatches(legs) {
+  const t = legs[0];
+  if (F.who === 'me' && t.mitarbeiterId) return false;
+  if (F.who === 'col' && !t.mitarbeiterId) return false;
+  if (F.who === 'open' && !legs.some((l) => weeksOf(l).some((w) => !l.exported?.[w]))) return false;
+  if (F.q) { const q = F.q.toLowerCase(); const hay = legs.map((l) => [l.name, l.nach, l.hotelName, personOf(l)?.name].join(' ')).join(' ').toLowerCase(); if (!hay.includes(q)) return false; }
+  return true;
+}
 function renderList() {
   setHeader('Reisekosten', false);
-  const groups = groupsSorted();
+  const all = groupsSorted();
+  const groups = all.filter(groupMatches);
   let html = '';
+  if (all.length > 1) html += `<div class="filters"><div class="seg" id="fWho">${[['all', 'Alle'], ['me', 'Ich'], ['col', 'Kollegen'], ['open', 'Offen']].map(([v, l]) => `<button type="button" data-f="${v}" class="${F.who === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <input type="search" id="fQ" placeholder="Suchen (Vorgang, Ort, Kollege)" value="${h(F.q)}"></div>`;
+  if (all.length && !groups.length) html += '<div class="card empty">Keine Treffer.</div>';
   if (!S.settings.mitarbeiter) html += `<div class="banner" id="goSettings">Bitte zuerst einmal deinen Namen (wie in der Excel-Liste) in den Einstellungen eintragen ›</div>`;
-  if (!groups.length) {
+  if (!all.length) {
     html += `<div class="card empty"><p style="font-size:1.05rem;color:var(--ink);font-weight:600">Noch keine Reisen</p><p>Lege eine Reise mit Name, Ziel und Datum an. Belege fotografierst du direkt dazu – Excel-Listen und PDF entstehen daraus automatisch.</p></div>`;
   }
   let month = '';
@@ -165,6 +181,8 @@ function renderList() {
   freshView(html);
   $$('.trip, .leg').forEach((b) => (b.onclick = () => go('#/trip/' + b.dataset.id)));
   $$('[data-gexp]').forEach((b) => (b.onclick = () => go('#/export/' + b.dataset.gexp)));
+  $$('#fWho button').forEach((b) => (b.onclick = () => { F.who = b.dataset.f; renderList(); }));
+  if ($('#fQ')) $('#fQ').oninput = (e) => { F.q = e.target.value; clearTimeout(F.t); F.t = setTimeout(() => { const pos = e.target.selectionStart; renderList(); const q = $('#fQ'); q.focus(); q.setSelectionRange(pos, pos); }, 250); };
   $('#fabTrip').onclick = () => newTripDialog();
   $('#fabBeleg').onclick = () => pickFiles(null);
   if ($('#goSettings')) $('#goSettings').onclick = () => go('#/settings');
@@ -266,7 +284,7 @@ function renderTrip(t) {
     </div>
   </div>
   <div class="btn-row" style="justify-content:space-between;margin:8px 0 20px">
-    <button class="btn" id="dupTrip">⧉ Folgewoche anlegen</button>
+    <button class="btn" id="dupTrip">⧉ Folgewochen / Serie</button>
     <button class="btn danger" id="delTrip">${ctxOf(t).multi ? 'Abschnitt löschen' : 'Reise löschen'}</button>
   </div>
   ${datalist('dlNames', hist('name'))}${datalist('dlNach', hist('nach'))}${datalist('dlHotel', hist('hotelName'))}${datalist('dlKz', [...hist('kennzeichen'), S.settings.kennzeichen])}`);
@@ -355,7 +373,7 @@ function renderTrip(t) {
   };
   $('#shareG').onclick = () => shareGroup(gid(t));
   $('#copyG').onclick = () => copyGroupDialog(gid(t));
-  $('#gPdf').onclick = () => exportPdf(groupSel(gid(t)), true);
+  $('#gPdf').onclick = () => exportPdf(groupSel(gid(t)), true, S.settings.perPage || 1);
   $('#gXl').onclick = () => exportExcel(groupSel(gid(t)));
   $('#addMeal').onclick = () => {
     t.mahlzeiten = t.mahlzeiten || [];
@@ -377,16 +395,7 @@ function renderTrip(t) {
     else if (rest.length && !t.groupId) { const ng = rest[0].id; for (const l of rest) { l.groupId = ng; await db.put('trips', l); } }
     go(rest.length ? '#/trip/' + legsOf(gid(rest[0]))[0].id : '#/');
   };
-  $('#dupTrip').onclick = async () => {
-    const legs = legsOf(gid(t)); const first = legs[0]; const last = legs[legs.length - 1];
-    const shift = Math.max(7, Math.ceil((C.daysBetween(first.von, last.bis) + 1) / 7) * 7);
-    const ng = legs.length > 1 ? uid() : undefined; let firstNew;
-    for (const l of legs) {
-      const n = newTrip({ ...l, id: uid(), created: Date.now(), groupId: ng, von: C.addDays(l.von, shift), bis: C.addDays(l.bis, shift), mahlzeiten: [], vorschussBank: '', vorschussKasse: '', vorschussWoche: '', privatKm: '', exported: {} });
-      S.trips.push(n); await db.put('trips', n); if (l === t || !firstNew) firstNew = l === t ? n : firstNew || n;
-    }
-    toast('Folgewoche angelegt'); go('#/trip/' + firstNew.id);
-  };
+  $('#dupTrip').onclick = () => seriesDialog(gid(t));
   refresh(); renderReceipts(t);
 }
 
@@ -410,7 +419,7 @@ function renderWeeks(t) {
       <div class="btn-row" style="margin-top:8px"><button class="btn small" data-xl="${s.monday}" data-l="${l.id}">Excel</button><button class="btn small" data-pdf="${s.monday}" data-l="${l.id}">PDF</button></div></div>`;
   }).join('')).join('');
   $$('[data-xl]', el).forEach((b) => (b.onclick = () => exportExcel([{ trip: tripById(b.dataset.l), monday: b.dataset.xl }])));
-  $$('[data-pdf]', el).forEach((b) => (b.onclick = () => exportPdf([{ trip: tripById(b.dataset.l), monday: b.dataset.pdf }], true)));
+  $$('[data-pdf]', el).forEach((b) => (b.onclick = () => exportPdf([{ trip: tripById(b.dataset.l), monday: b.dataset.pdf }], true, S.settings.perPage || 1)));
 }
 
 function renderReceipts(t) {
@@ -423,7 +432,7 @@ function renderReceipts(t) {
     <div class="mid"><div class="t">${h(r.merchant || (r.status === 'processing' ? 'Wird erkannt …' : 'Beleg'))}</div>
       <div class="s">${r.date ? C.fmtDate(r.date) : ''} <span class="chip grey">${h(C.catLabel(r.category, S.settings, true) || '–')}</span>
       ${r.status === 'processing' ? '<span class="spin"></span>' : r.status === 'check' ? '<span class="chip warn">prüfen</span>' : ''}${r.excluded ? '<span class="chip grey">nicht abrechnen</span>' : ''}</div></div>
-    <div class="amt">${r.amount !== '' && r.amount !== undefined ? C.fmtEur(Number(r.amount)) : ''}</div></div>`).join('');
+    <div class="amt">${r.amount !== '' && r.amount !== undefined ? C.fmtEur(Number(r.amount)) : ''}${r.currency && r.currency !== 'EUR' && r.origAmount ? `<small style="display:block;color:var(--muted);font-weight:500;text-align:right">${String(r.origAmount).replace('.', ',')} ${r.currency}</small>` : ''}</div></div>`).join('');
   $$('.rc', el).forEach((d) => (d.onclick = () => openReceipt(S.receipts.find((r) => r.id === d.dataset.id))));
 }
 
@@ -433,21 +442,63 @@ function refreshCurrent() {
   else if (!view || view === '') renderList();
 }
 
+// ---------------- Währung ----------------
+// Kurs als "1 € = x Fremdwährung" (EZB-Referenzkurs über frankfurter.app)
+const rateCache = {};
+async function fetchRate(cur, date) {
+  const key = cur + date; if (rateCache[key]) return rateCache[key];
+  const d = date && date <= today() ? date : 'latest';
+  const res = await fetch(`https://api.frankfurter.app/${d}?from=EUR&to=${cur}`);
+  if (!res.ok) throw new Error('Kurs nicht abrufbar');
+  const j = await res.json(); const v = j.rates?.[cur]; if (!v) throw new Error('Kurs unbekannt');
+  return (rateCache[key] = v);
+}
+const toEur = (orig, rate) => (orig && rate ? C.r2(orig / rate) : 0);
+
+// Reise-Auswahl (eigene zuerst, Kollegen gruppiert)
+function tripOptions(selId) {
+  const opt = (t) => `<option value="${t.id}" ${t.id === selId ? 'selected' : ''}>${h(t.name)}${t.nach && t.nach !== t.name ? ' → ' + h(t.nach) : ''} · ${C.fmtDate(t.von, false)}–${C.fmtDate(t.bis, false)}</option>`;
+  const ts = sortedTrips(); const mine = ts.filter((t) => !t.mitarbeiterId);
+  let html = `<optgroup label="Meine Reisen">${mine.map(opt).join('')}</optgroup>`;
+  for (const k of kollegen()) { const kt = ts.filter((t) => t.mitarbeiterId === k.id); if (kt.length) html += `<optgroup label="${h(k.name)}">${kt.map(opt).join('')}</optgroup>`; }
+  return html;
+}
+
 // ---------------- Belege ----------------
 let pickTarget = null;
 function pickFiles(tripId, camera = false) {
   if (!S.trips.length) { toast('Bitte zuerst eine Reise anlegen'); return; }
+  if (tripId === null) return chooseTripDialog((tid, cam) => { pickTarget = tid; const inp = cam ? $('#fileCamera') : $('#fileAny'); inp.value = ''; inp.click(); });
   pickTarget = tripId; const inp = camera ? $('#fileCamera') : $('#fileAny'); inp.value = ''; inp.click();
+}
+// Auswahl, zu welcher Reise ein Beleg gehört (automatisch = eigene Reise nach Belegdatum)
+function chooseTripDialog(onPick, title = 'Beleg hinzufügen – zu welcher Reise?') {
+  const t0 = today(); const dist = (t) => (t.von <= t0 && t0 <= t.bis ? 0 : Math.min(Math.abs(C.daysBetween(t.von, t0)), Math.abs(C.daysBetween(t.bis, t0))));
+  const near = [...S.trips].sort((a, b) => dist(a) - dist(b) || (a.mitarbeiterId ? 1 : 0) - (b.mitarbeiterId ? 1 : 0)).slice(0, 8);
+  dialog(`<h3>${h(title)}</h3>
+    <label class="wk"><input type="radio" name="ct" value="" checked><div class="info"><b>Automatisch</b><small>Meine Reise passend zum Belegdatum</small></div></label>
+    ${near.map((t) => `<label class="wk ${t.mitarbeiterId ? 'colleague' : ''}"><input type="radio" name="ct" value="${t.id}"><div class="info"><b>${h(t.name)}</b>${t.nach && t.nach !== t.name ? ' → ' + h(t.nach) : ''}<small>${h(dateRange(t.von, t.bis))}${personLabel(t) ? ' · 👤 ' + h(personLabel(t)) : ''}</small></div></label>`).join('')}
+    <div class="btn-row end" style="margin-top:12px"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn" type="button" id="ctFile">📎 Datei</button><button class="btn primary" type="button" id="ctCam">📷 Foto</button></div>`, () => {
+    const go2 = (cam) => { const v = $('input[name=ct]:checked')?.value || null; closeDialog(); onPick(v, cam); };
+    $('#ctFile').onclick = () => go2(false); $('#ctCam').onclick = () => go2(true);
+    if (onPick.length < 2) { $('#ctFile').textContent = 'Übernehmen'; $('#ctCam').hidden = true; }
+  });
 }
 ['#fileCamera', '#fileAny'].forEach((s) => $(s).addEventListener('change', (e) => { const files = [...e.target.files]; if (files.length) addFiles(files, pickTarget); }));
 
+// Automatische Zuordnung: nur eigene Reisen (Kollegen-Reisen nur bei manueller Auswahl)
+function tripCandidates(date) {
+  const own = sortedTrips().filter((t) => !t.mitarbeiterId);
+  const pool = own.length ? own : sortedTrips();
+  if (!date) return [];
+  const hits = pool.filter((t) => t.von <= date && date <= t.bis);
+  if (hits.length) return hits;
+  return pool.filter((t) => C.mondayOf(t.von) === C.mondayOf(date) || C.mondayOf(t.bis) === C.mondayOf(date));
+}
 function tripForDate(date) {
-  const ts = sortedTrips();
-  if (date) {
-    const hit = ts.find((t) => t.von <= date && date <= t.bis); if (hit) return hit;
-    const wk = ts.find((t) => C.mondayOf(t.von) === C.mondayOf(date) || C.mondayOf(t.bis) === C.mondayOf(date)); if (wk) return wk;
-  }
-  return ts.find((t) => t.von <= today()) || ts[ts.length - 1];
+  const c = tripCandidates(date); if (c.length) return c[0];
+  const own = sortedTrips().filter((t) => !t.mitarbeiterId); const pool = own.length ? own : sortedTrips();
+  return pool.find((t) => t.von <= today()) || pool[pool.length - 1];
 }
 
 let queue = Promise.resolve();
@@ -471,15 +522,23 @@ async function processFile(file, r) {
   const p = parseReceipt(text);
   r.ocrText = text.slice(0, 5000);
   r.date = p.date || ''; r.amount = p.amount || ''; r.merchant = p.merchant || ''; r.vat = p.vat || ''; r.liters = p.liters || '';
+  r.currency = p.currency || 'EUR';
+  let fxMissing = false;
+  if (r.currency !== 'EUR' && p.amount) {
+    r.origAmount = p.amount; r.amount = '';
+    try { r.rate = await fetchRate(r.currency, p.date || today()); r.amount = toEur(r.origAmount, r.rate); } catch { fxMissing = true; }
+  }
   r.category = p.category || 'sonstiges';
   const trip = tripById(r.tripId);
   if (r.category === 'tanken') r.kennzeichen = trip?.kennzeichen || S.settings.kennzeichen || '';
   if (r.category === 'hotel' && trip && trip.hotelBuchung !== 'selbst' && trip.uebernachtung === 'hotel') r.note = 'Hinweis: Hotel laut Reise „Firma bucht“';
   if (!r.date && trip) r.date = trip.von;
   // Beleg von der Startseite: per erkanntem Datum der passenden Reise zuordnen
-  if (r.autoAssign && p.date) { const t2 = tripForDate(p.date); if (t2) r.tripId = t2.id; }
+  let ambiguous = false;
+  if (r.autoAssign && p.date) { const c = tripCandidates(p.date); if (c.length) r.tripId = c[0].id; ambiguous = c.length > 1; }
   delete r.autoAssign;
-  r.status = p.amount && p.date ? 'ok' : 'check';
+  r.status = p.amount && p.date && !fxMissing && !ambiguous ? 'ok' : 'check';
+  if (ambiguous) r.note = [r.note, 'Mehrere Reisen zum Datum – bitte Reise prüfen'].filter(Boolean).join(' · ');
   await saveReceipt(r); refreshCurrent();
   const t3 = tripById(r.tripId);
   if (!location.hash.startsWith('#/trip/' + r.tripId)) toast(`Beleg ${r.amount ? C.fmtEur(r.amount) : ''} → ${t3?.name || ''}`, { label: 'Öffnen', fn: () => openReceipt(r) });
@@ -488,14 +547,16 @@ async function processFile(file, r) {
 
 function openReceipt(r) {
   const cats = Object.entries(C.KATEGORIEN);
-  const trips = sortedTrips();
   const imgUrl = r.blob && r.fileType === 'image' ? URL.createObjectURL(r.blob) : '';
   dialog(`<h3>${r.isNew ? 'Beleg erfassen' : 'Beleg'}</h3>
     ${imgUrl ? `<img class="preview" src="${imgUrl}" id="rPrev" alt="Beleg">` : r.thumb ? `<img class="preview" src="${r.thumb}" id="rPrev" alt="Beleg">` : ''}
     ${r.status === 'check' ? '<div class="ocr-note">⚠ Nicht alles automatisch erkannt – bitte ergänzen.</div>' : ''}
     <div class="cats" id="rCats">${cats.map(([k]) => `<button type="button" data-c="${k}" class="${r.category === k ? 'on' : ''}">${h(C.catLabel(k, S.settings))}</button>`).join('')}</div>
     <div class="grid3"><label class="f"><span>Datum</span><input type="date" id="rDate" value="${h(r.date)}"></label>
-    <label class="f"><span>Betrag brutto €</span><input type="text" inputmode="decimal" id="rAmt" value="${h(numStr(r.amount))}" placeholder="0,00"></label></div>
+    <label class="f"><span id="lAmt">Betrag brutto</span><input type="text" inputmode="decimal" id="rAmt" value="${h(numStr(r.currency && r.currency !== 'EUR' ? r.origAmount : r.amount))}" placeholder="0,00"></label></div>
+    <div class="grid3"><label class="f"><span>Währung</span><select id="rCur">${CURRENCIES.map((c) => `<option ${((r.currency || 'EUR') === c) ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+    <label class="f" id="fRate"><span>Kurs (1 € = …)</span><div style="display:flex;gap:6px"><input type="text" inputmode="decimal" id="rRate" value="${h(r.rate ? String(r.rate).replace('.', ',') : '')}"><button type="button" class="btn small" id="rRateGet" title="EZB-Kurs zum Belegdatum">EZB</button></div></label></div>
+    <div class="hint" id="rEur" style="margin-top:-6px"></div>
     <label class="f"><span>Händler / Beschreibung</span><input type="text" id="rMer" value="${h(r.merchant)}"></label>
     <div class="grid2"><label class="f"><span>MwSt</span><select id="rVat"><option value="">–</option>${['19', '7', '0'].map((x) => `<option ${String(r.vat) === x ? 'selected' : ''} value="${x}">${x} %</option>`).join('')}</select></label>
     <label class="f"><span>Bezahlt</span><select id="rPay">${['privat (Karte)', 'bar', 'Firmenkarte'].map((x) => `<option ${r.payment === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
@@ -503,13 +564,25 @@ function openReceipt(r) {
       <label class="f"><span>Liter</span><input type="text" inputmode="decimal" id="rLit" value="${h(r.liters ?? '')}"></label></div>
     <div id="rBew"><label class="f"><span>Anlass der Bewirtung</span><input type="text" id="rAnl" value="${h(r.anlass ?? '')}"></label><label class="f"><span>Teilnehmer</span><input type="text" id="rTeil" value="${h(r.teilnehmer ?? '')}"></label></div>
     <label class="f"><span>Notiz</span><input type="text" id="rNote" value="${h(r.note ?? '')}"></label>
-    <label class="f"><span>Reise</span><select id="rTrip">${trips.map((t) => `<option value="${t.id}" ${t.id === r.tripId ? 'selected' : ''}>${h(t.name)} · ${C.fmtDate(t.von, false)}–${C.fmtDate(t.bis, false)}</option>`).join('')}</select></label>
+    <label class="f"><span>Reise</span><select id="rTrip">${tripOptions(r.tripId)}</select></label>
     <label class="check"><input type="checkbox" id="rExcl" ${r.excluded ? 'checked' : ''}> Nicht abrechnen (z. B. Firmenkarte) – nur als Beleg anhängen</label>
     ${datalist('dlKz2', [...hist('kennzeichen'), S.settings.kennzeichen])}
     <div class="btn-row" style="justify-content:space-between;margin-top:8px">
       <div class="btn-row">${r.isNew ? '' : '<button type="button" class="btn danger small" id="rDel">Löschen</button>'}${r.blob && !r.isNew ? '<button type="button" class="btn small" id="rRe">Neu erkennen</button>' : ''}</div>
       <div class="btn-row"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" id="rSave">Speichern</button></div></div>`, (d) => {
     const vis = () => { const c = $('.cats .on')?.dataset.c; $('#rTank').hidden = c !== 'tanken'; $('#rBew').hidden = c !== 'bewirtung'; };
+    const fx = () => {
+      const cur = $('#rCur').value; const foreign = cur !== 'EUR';
+      $('#fRate').style.visibility = foreign ? 'visible' : 'hidden';
+      $('#lAmt').textContent = `Betrag brutto ${foreign ? cur : '€'}`;
+      const eur = toEur(parseNum($('#rAmt').value), parseNum($('#rRate').value));
+      $('#rEur').textContent = foreign ? (eur ? `= ${C.fmtEur(eur)}` : 'Kurs fehlt – über „EZB“ holen oder eintragen') : '';
+    };
+    const getRate = async () => { try { const v = await fetchRate($('#rCur').value, $('#rDate').value || today()); $('#rRate').value = String(v).replace('.', ','); fx(); } catch (e) { toast('Kurs nicht abrufbar (offline?) – bitte eintragen'); } };
+    $('#rCur').onchange = () => { if ($('#rCur').value !== 'EUR' && !$('#rRate').value) getRate(); fx(); };
+    $('#rRateGet').onclick = getRate;
+    $('#rAmt').addEventListener('input', fx); $('#rRate').addEventListener('input', fx);
+    fx();
     $$('#rCats button').forEach((b) => (b.onclick = () => { $$('#rCats button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); if (b.dataset.c === 'tanken' && !$('#rKz').value) $('#rKz').value = tripById($('#rTrip').value)?.kennzeichen || ''; vis(); }));
     $('#rPay').onchange = () => { if ($('#rPay').value === 'Firmenkarte') $('#rExcl').checked = true; };
     vis();
@@ -519,9 +592,12 @@ function openReceipt(r) {
     if (r.isNew) setTimeout(() => $('#rAmt').focus(), 60);
     $('#rSave').onclick = async (e) => {
       e.preventDefault();
-      const amt = parseNum($('#rAmt').value);
-      if (!amt) { $('#rAmt').focus(); toast('Bitte Betrag eintragen'); return; }
+      const orig = parseNum($('#rAmt').value); const cur = $('#rCur').value; const rate = parseNum($('#rRate').value);
+      if (!orig) { $('#rAmt').focus(); toast('Bitte Betrag eintragen'); return; }
+      if (cur !== 'EUR' && !rate) { $('#rRate').focus(); toast('Bitte Kurs eintragen oder „EZB“ tippen'); return; }
+      const amt = cur === 'EUR' ? orig : toEur(orig, rate);
       Object.assign(r, {
+        currency: cur, origAmount: cur === 'EUR' ? '' : orig, rate: cur === 'EUR' ? '' : rate,
         category: $('.cats .on')?.dataset.c || 'sonstiges', date: $('#rDate').value, amount: amt, merchant: $('#rMer').value.trim(), vat: $('#rVat').value,
         payment: $('#rPay').value, kennzeichen: $('#rKz').value.trim(), kmStand: $('#rKm').value.trim(), liters: $('#rLit').value.trim(),
         anlass: $('#rAnl').value.trim(), teilnehmer: $('#rTeil').value.trim(), note: $('#rNote').value.trim(), tripId: $('#rTrip').value, excluded: $('#rExcl').checked,
@@ -559,7 +635,46 @@ function kuerzelFor(sheets) {
   const ks = [...new Set(sheets.map((s) => (settingsFor(tripById(s.tripId)).kuerzel || 'rk').toLowerCase()))];
   return ks.length === 1 ? ks[0] : 'rk';
 }
+// Plausibilitätsprüfung vor dem Export
+function validate(sel) {
+  const w = []; const seenG = new Set();
+  for (const { trip, monday } of sel) {
+    const s = sheetOf(trip, monday); const tag = `KW ${s.kw} ${trip.name}${ctxOf(trip).multi ? ' → ' + (trip.nach || '') : ''}`;
+    if (!settingsFor(trip).mitarbeiter) w.push(`${tag}: kein Mitarbeitername (Einstellungen)`);
+    const end = C.addDays(monday, 6);
+    const rcs = receiptsOf(trip.id).filter((r) => { const d = C.receiptDate(trip, r); return d >= monday && d <= end; });
+    for (const r of rcs) {
+      const lbl = `${tag}: Beleg ${r.merchant || ''} ${r.date ? C.fmtDate(r.date, false) : ''}`.trim();
+      if (r.status === 'check' || r.status === 'processing') w.push(`${lbl} – noch „prüfen“`);
+      if (!r.excluded && !(Number(r.amount) > 0)) w.push(`${lbl} – ohne Betrag`);
+      if (r.currency && r.currency !== 'EUR' && !r.rate) w.push(`${lbl} – Fremdwährung ohne Kurs`);
+      if (r.category === 'tanken' && !r.kmStand) w.push(`${lbl} – Tankbeleg ohne km-Stand`);
+      if (r.category === 'bewirtung' && (!r.teilnehmer || !r.anlass)) w.push(`${lbl} – Bewirtung ohne Anlass/Teilnehmer`);
+      if (r.date && (r.date < trip.von || r.date > trip.bis)) w.push(`${lbl} – Datum außerhalb der Reise`);
+    }
+    if (C.isMultiDay(trip) && trip.uebernachtung === 'hotel' && trip.hotelBuchung === 'selbst' && !receiptsOf(trip.id).some((r) => r.category === 'hotel')) w.push(`${tag}: Hotel selbst gebucht, aber kein Hotelbeleg`);
+    if (C.isMultiDay(trip) && trip.uebernachtung === 'hotel' && !trip.hotelName) w.push(`${tag}: Hotelname fehlt`);
+    const g = gid(trip);
+    if (!seenG.has(g)) {
+      seenG.add(g); const legs = legsOf(g);
+      for (let i = 1; i < legs.length; i++) {
+        if (legs[i].von > legs[i - 1].bis) w.push(`${trip.name}: Lücke zwischen „${legs[i - 1].nach}“ (bis ${C.fmtDate(legs[i - 1].bis, false)}) und „${legs[i].nach}“ (ab ${C.fmtDate(legs[i].von, false)})`);
+        if (legs[i].von < legs[i - 1].bis) w.push(`${trip.name}: Abschnitte „${legs[i - 1].nach}“ und „${legs[i].nach}“ überschneiden sich`);
+      }
+    }
+  }
+  return [...new Set(w)];
+}
+function confirmValid(sel) {
+  const w = validate(sel); if (!w.length) return Promise.resolve(true);
+  return new Promise((res) => {
+    dialog(`<h3>Bitte prüfen (${w.length})</h3><ul style="margin:0 0 14px;padding-left:18px;max-height:45vh;overflow:auto">${w.map((x) => `<li style="margin-bottom:6px">${h(x)}</li>`).join('')}</ul>
+      <div class="btn-row end"><button class="btn" value="no">Zurück</button><button class="btn primary" value="yes">Trotzdem erstellen</button></div>`);
+    $('#dlg').addEventListener('close', () => res($('#dlg').returnValue === 'yes'), { once: true });
+  });
+}
 async function exportExcel(sel) {
+  if (!(await confirmValid(sel))) return;
   if (!S.settings.mitarbeiter) toast('Tipp: Namen in den Einstellungen eintragen');
   try {
     const tpl = await getTemplate();
@@ -578,7 +693,8 @@ async function exportExcel(sel) {
     resultDialog(z, `${k}_reisekosten_kw${sheets[0].kw}-${sheets[sheets.length - 1].kw}.zip`, 'application/zip', `<p class="hint">${files.length} Excel-Dateien im ZIP</p>`);
   } catch (e) { console.error(e); toast('Excel-Export fehlgeschlagen: ' + e.message); }
 }
-async function exportPdf(sel, withReceipts) {
+async function exportPdf(sel, withReceipts, perPage = 1, skipCheck = false) {
+  if (!skipCheck && !(await confirmValid(sel))) return;
   dialog(`<h3>PDF wird erstellt …</h3><div class="progress"><div style="width:40%"></div></div>`);
   try {
     const sheets = sheetsFor(sel);
@@ -588,7 +704,7 @@ async function exportPdf(sel, withReceipts) {
       const trip = tripById(it.sheet.tripId); const end = C.addDays(it.sheet.monday, 6);
       receiptsOf(trip.id).filter((r) => r.excluded && r.blob && (() => { const d = C.receiptDate(trip, r); return d >= it.sheet.monday && d <= end; })()).forEach((r) => it.receipts.push(r));
     }
-    const bytes = await buildPdf(items, { withReceipts, renderPdfFallback: renderPdfPagesAsJpeg });
+    const bytes = await buildPdf(items, { withReceipts, perPage, renderPdfFallback: renderPdfPagesAsJpeg });
     const k = kuerzelFor(sheets);
     const kws = [...new Set(sheets.map((s) => s.kw))];
     const names = [...new Set(sheets.map((s) => C.slug(s.tripName)))]; // Abschnitte eines Vorgangs haben denselben Namen
@@ -615,8 +731,10 @@ function renderExport(onlyG) {
         <small>${s.receipts.length} Beleg(e) · ${h(s.totals.saldoText)}</small></div><b class="${s.totals.saldo > 0 ? 'neg' : ''}">${s.totals.saldo > 0 ? '-' : ''}${C.fmtEur(Math.abs(s.totals.saldo))}</b></label>`).join('')}</div>`; }).join('')}
   </div>
   <div class="card"><label class="check"><input type="checkbox" id="withRc" checked> Quittungen / Belege anhängen</label>
+    <div class="lbl" style="margin-top:6px">Belege je Seite</div>
+    <div class="seg" id="perPage">${[1, 2, 4].map((n) => `<button type="button" data-pp="${n}" class="${(S.settings.perPage || 1) === n ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="hint" id="selInfo"></div>
-    <div class="btn-row"><button class="btn primary big" id="doPdf">PDF erstellen</button><button class="btn big" id="doXl">Excel-Listen</button></div></div>`);
+    <div class="btn-row"><button class="btn primary big" id="doPdf">PDF erstellen</button><button class="btn big" id="doXl">Excel-Listen</button>${kollegen().length ? '<button class="btn" id="doPdfP">PDF je Person</button>' : ''}</div></div>`);
   const sel = () => $$('.wk input:checked').map((c) => ({ trip: tripById(c.dataset.t), monday: c.dataset.m }));
   const upd = () => {
     const n = sel().length; $('#selInfo').textContent = `${n} Woche(n) ausgewählt`; $('#doPdf').disabled = $('#doXl').disabled = !n;
@@ -626,10 +744,84 @@ function renderExport(onlyG) {
   $('#selAll').onclick = () => { $$('.wk input').forEach((c) => (c.checked = true)); upd(); };
   $('#selNone').onclick = () => { $$('.wk input').forEach((c) => (c.checked = false)); upd(); };
   $('#selOpen').onclick = () => { $$('.wk input').forEach((c) => (c.checked = !tripById(c.dataset.t).exported?.[c.dataset.m])); upd(); };
-  $('#doPdf').onclick = () => exportPdf(sel(), $('#withRc').checked);
+  const pp = () => S.settings.perPage || 1;
+  $$('#perPage button').forEach((b) => (b.onclick = () => { S.settings.perPage = +b.dataset.pp; saveSettings(); $$('#perPage button').forEach((x) => x.classList.toggle('on', x === b)); }));
+  $('#doPdf').onclick = () => exportPdf(sel(), $('#withRc').checked, pp());
   $('#doXl').onclick = () => exportExcel(sel());
+  if ($('#doPdfP')) $('#doPdfP').onclick = () => exportPdfPerPerson(sel(), $('#withRc').checked, pp());
   upd();
   if (onlyG) $(`.xg[data-g="${onlyG}"]`)?.scrollIntoView({ block: 'start' });
+}
+
+// Je Person ein eigenes PDF (ZIP bei mehreren)
+async function exportPdfPerPerson(sel, withReceipts, perPage) {
+  if (!(await confirmValid(sel))) return;
+  const by = new Map(); for (const x of sel) { const k = x.trip.mitarbeiterId || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+  if (by.size === 1) return exportPdf(sel, withReceipts, perPage, true);
+  dialog(`<h3>PDFs werden erstellt …</h3><div class="progress"><div id="pp" style="width:5%"></div></div>`);
+  try {
+    const zip = new JSZip(); let i = 0;
+    for (const [, part] of by) {
+      const sheets = sheetsFor(part);
+      const items = sheets.map((s) => ({ sheet: s, receipts: s.receipts.filter((r) => r.blob) }));
+      const bytes = await buildPdf(items, { withReceipts, perPage, renderPdfFallback: renderPdfPagesAsJpeg });
+      const kws = [...new Set(sheets.map((s) => s.kw))];
+      zip.file(`${kuerzelFor(sheets)}_${sheets[0].monday.slice(0, 4)}_kw${kws.length > 1 ? `${kws[0]}-${kws[kws.length - 1]}` : kws[0]}.pdf`, bytes);
+      $('#pp').style.width = `${Math.round(++i / by.size * 100)}%`;
+    }
+    const z = await zip.generateAsync({ type: 'uint8array' }); closeDialog();
+    resultDialog(z, `reisekosten_je_person_${today()}.zip`, 'application/zip', `<p class="hint">${by.size} PDFs (je Person eins)</p>`);
+  } catch (e) { console.error(e); closeDialog(); toast('PDF fehlgeschlagen: ' + e.message); }
+}
+
+// Dateien, die über das Android-„Teilen“-Menü an die App geschickt wurden (vom Service Worker zwischengespeichert)
+async function receiveShared() {
+  go('#/');
+  try {
+    const cache = await caches.open('rk-share'); const keys = await cache.keys(); const files = [];
+    for (const k of keys) { const res = await cache.match(k); const b = await res.blob(); files.push(new File([b], decodeURIComponent(res.headers.get('X-Name') || 'beleg'), { type: b.type })); await cache.delete(k); }
+    if (!files.length) return;
+    if (!S.trips.length) { toast('Bitte zuerst eine Reise anlegen'); return; }
+    chooseTripDialog((tid) => addFiles(files, tid), `${files.length} geteilte Datei(en) – zu welcher Reise?`);
+  } catch (e) { console.error(e); toast('Geteilte Dateien nicht lesbar'); }
+}
+
+// ---------------- Übersicht / Auswertung ----------------
+const ST = { who: '', year: '' };
+function renderStats() {
+  setHeader('Auswertung', true);
+  const years = [...new Set(S.trips.map((t) => (t.von || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  if (!ST.year) ST.year = years[0] || String(new Date().getFullYear());
+  const rows = []; // je Woche
+  for (const legs of groupsSorted()) for (const l of legs) {
+    const pid = l.mitarbeiterId || '';
+    if (ST.who !== '*' && pid !== ST.who) continue;
+    for (const s of sheetsOfTrip(l)) if (C.addDays(s.monday, 3).slice(0, 4) === ST.year) rows.push({ l, s, done: !!l.exported?.[s.monday] });
+  }
+  const months = {};
+  for (const { s } of rows) {
+    const m = C.addDays(s.monday, 3).slice(0, 7); const o = months[m] || (months[m] = { spesen: 0, belege: 0, hotel: 0, fahrzeug: 0, gesamt: 0, vorschuss: 0 });
+    o.spesen += s.totals.spesenGesamt; o.belege += s.totals.belege; o.hotel += s.totals.hotel; o.fahrzeug += s.totals.fahrzeug + s.totals.kmp; o.gesamt += s.totals.gesamt; o.vorschuss += s.totals.vorschuss;
+  }
+  const sum = (f) => C.r2(rows.reduce((a, x) => a + f(x), 0));
+  const open = rows.filter((x) => !x.done);
+  const openSaldo = sum((x) => (x.done ? 0 : x.s.totals.saldo));
+  const openV = sum((x) => (x.done ? 0 : x.s.totals.vorschuss));
+  const mName = (m) => new Date(C.toUTC(m + '-01')).toLocaleDateString('de-DE', { month: 'long', timeZone: 'UTC' });
+  const e = (v) => C.fmtEur(C.r2(v)).replace(' €', '');
+  const v = freshView(`<div class="card">
+    <div class="grid2"><label class="f"><span>Person</span><select id="stWho"><option value="">Ich</option>${kollegen().map((k) => `<option value="${k.id}" ${ST.who === k.id ? 'selected' : ''}>${h(k.name)}</option>`).join('')}${kollegen().length ? `<option value="*" ${ST.who === '*' ? 'selected' : ''}>Alle zusammen</option>` : ''}</select></label>
+    <label class="f"><span>Jahr</span><select id="stYear">${(years.length ? years : [ST.year]).map((y) => `<option ${y === ST.year ? 'selected' : ''}>${y}</option>`).join('')}</select></label></div></div>
+  <div class="card"><h2>Offen (nicht abgegeben)</h2>
+    <table class="sumtbl"><tr><td>Wochen</td><td>${open.length}</td></tr>
+    <tr><td>Erhaltene Vorschüsse, noch nicht abgerechnet</td><td>${C.fmtEur(openV)}</td></tr>
+    <tr class="total"><td>${openSaldo > 0 ? `an ${h((S.settings.firmenname || '').trim() || 'Firma')} zu zahlen` : 'an Mitarbeiter zu zahlen'}</td><td class="${openSaldo > 0 ? 'neg' : ''}">${openSaldo > 0 ? '-' : ''}${C.fmtEur(Math.abs(openSaldo))}</td></tr></table></div>
+  <div class="card"><h2>Kosten ${h(ST.year)}</h2>
+    ${Object.keys(months).length ? `<div style="overflow-x:auto"><table class="sumtbl stat"><tr><td></td><td>Spesen</td><td>Belege</td><td>Hotel</td><td>Fahrz.</td><td>Summe</td></tr>
+    ${Object.keys(months).sort().map((m) => { const o = months[m]; return `<tr><td>${mName(m)}</td><td>${e(o.spesen)}</td><td>${e(o.belege)}</td><td>${e(o.hotel)}</td><td>${e(o.fahrzeug)}</td><td><b>${e(o.gesamt)}</b></td></tr>`; }).join('')}
+    <tr class="total"><td>Jahr</td><td>${e(sum((x) => x.s.totals.spesenGesamt))}</td><td>${e(sum((x) => x.s.totals.belege))}</td><td>${e(sum((x) => x.s.totals.hotel))}</td><td>${e(sum((x) => x.s.totals.fahrzeug + x.s.totals.kmp))}</td><td>${e(sum((x) => x.s.totals.gesamt))}</td></tr></table></div>
+    <p class="hint">Beträge in €, Spesen nach Verpflegungsabzug. Erhaltene Vorschüsse im Jahr: ${C.fmtEur(sum((x) => x.s.totals.vorschuss))}.</p>` : '<div class="empty">Keine Reisen in diesem Jahr.</div>'}</div>`);
+  v.addEventListener('change', (ev) => { if (ev.target.id === 'stWho') ST.who = ev.target.value; if (ev.target.id === 'stYear') ST.year = ev.target.value; renderStats(); });
 }
 
 // ---------------- Einstellungen ----------------
@@ -729,6 +921,42 @@ function exportJson(obj, name, share = false) {
 async function backupExport() {
   exportJson({ type: 'backup', settings: S.settings, trips: S.trips, receipts: await packReceipts(S.receipts) }, `reisekosten_sicherung_${today()}.json`);
 }
+// Folgewochen / Serie: Vorgang wöchentlich wiederholen, optional für mehrere Personen
+function seriesDialog(g) {
+  const legs = legsOf(g); const first = legs[0]; const last = legs[legs.length - 1];
+  const span = Math.max(7, Math.ceil((C.daysBetween(first.von, last.bis) + 1) / 7) * 7);
+  const cur = first.mitarbeiterId || '';
+  const persons = [{ id: '', name: `Ich (${S.settings.mitarbeiter || 'eigene Daten'})` }, ...kollegen()];
+  dialog(`<h3>Folgewochen anlegen</h3>
+    <div class="grid2"><label class="f"><span>Anzahl Wiederholungen</span><input type="number" id="seN" min="1" max="52" value="1"></label>
+    <label class="f"><span>oder bis einschließlich</span><input type="date" id="seBis"></label></div>
+    <p class="hint">Abstand ${span / 7} Woche(n). Hotel, Land, Fahrzeug und Abschnitte werden übernommen, Vorschuss und Mahlzeiten nicht.</p>
+    ${kollegen().length ? `<div class="lbl">für</div><div style="max-height:30vh;overflow:auto;margin-bottom:10px">${persons.map((k) => `<label class="check"><input type="checkbox" data-sp="${k.id}" ${k.id === cur ? 'checked' : ''}> ${h(k.name)}</label>`).join('')}</div>` : ''}
+    <div class="btn-row end"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" id="seOk">Anlegen</button></div>`, () => {
+    $('#seBis').onchange = () => { const b = $('#seBis').value; if (b) $('#seN').value = Math.max(1, Math.floor(C.daysBetween(first.von, b) / span)); };
+    $('#seOk').onclick = async (e) => {
+      e.preventDefault();
+      const n = Math.min(52, Math.max(1, +$('#seN').value || 1));
+      const pids = kollegen().length ? $$('[data-sp]:checked').map((c) => c.dataset.sp) : [cur];
+      if (!pids.length) { toast('Bitte Person wählen'); return; }
+      let firstNew = null; let cnt = 0;
+      for (const pid of pids) {
+        const p = kollegen().find((k) => k.id === pid);
+        for (let k = 1; k <= n; k++) {
+          const ng = legs.length > 1 ? uid() : undefined; const shift = span * k;
+          for (const l of legs) {
+            const nl = newTrip({ ...JSON.parse(JSON.stringify(l)), id: uid(), created: Date.now(), groupId: ng, mitarbeiterId: pid || undefined, von: C.addDays(l.von, shift), bis: C.addDays(l.bis, shift), mahlzeiten: [], vorschussBank: '', vorschussKasse: '', vorschussWoche: '', privatKm: '', exported: {} });
+            if (pid !== cur) nl.kennzeichen = p ? (p.kennzeichen || nl.kennzeichen) : (S.settings.kennzeichen || nl.kennzeichen);
+            S.trips.push(nl); await db.put('trips', nl); cnt++;
+            if (!firstNew && pid === cur && k === 1 && l === legs[0]) firstNew = nl;
+          }
+        }
+      }
+      closeDialog(); toast(`${cnt} Reise(n)/Abschnitt(e) angelegt`); go(firstNew ? '#/trip/' + firstNew.id : '#/');
+    };
+  });
+}
+
 // Vorgang für einen Kollegen (oder mich) kopieren – gleiche Reise, eigene Abrechnung
 function copyGroupDialog(g) {
   const legs = legsOf(g); const cur = legs[0].mitarbeiterId || '';

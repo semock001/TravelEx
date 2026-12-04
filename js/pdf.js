@@ -203,7 +203,14 @@ function caption(page, fonts, str) {
 }
 
 // items: [{ sheet, receipts:[{...rc, blob}] }]
-export async function buildPdf(items, { withReceipts = true, renderPdfFallback } = {}) {
+const deNum = (v, d = 2) => (Number(v) || 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: Math.max(d, 4) });
+function receiptCaption(it, rc) {
+  const fx = rc.currency && rc.currency !== 'EUR' && rc.origAmount ? `${deNum(rc.origAmount)} ${rc.currency} / Kurs ${deNum(rc.rate, 4)} = ` : '';
+  return `KW ${it.sheet.kw} · ${fmtDate(rc.date)} · ${rc.merchant || ''} · ${fx}${deNum(rc.amount)} € · ${(KATEGORIEN[rc.category]?.short || '').replace('Firma', it.sheet.firma || 'Firma')}`;
+}
+
+// items: [{ sheet, receipts:[{...rc, blob}] }]; perPage: 1, 2 oder 4 Belege je Seite
+export async function buildPdf(items, { withReceipts = true, perPage = 1, renderPdfFallback } = {}) {
   const { PDFDocument, StandardFonts } = PDFLib;
   const doc = await PDFDocument.create();
   doc.setTitle('Reisekostenabrechnung'); doc.setCreator('Reisekosten-App');
@@ -213,26 +220,44 @@ export async function buildPdf(items, { withReceipts = true, renderPdfFallback }
     const page = doc.addPage(A4);
     drawSheet(page, fonts, it.sheet);
     if (!withReceipts) continue;
+    const slots = []; // { kind:'img'|'page', obj, w, h, cap }
     for (const rc of it.receipts) {
       if (!rc.blob) continue;
-      const cap = clean(`KW ${it.sheet.kw} · ${fmtDate(rc.date)} · ${rc.merchant || ''} · ${(Number(rc.amount) || 0).toLocaleString('de-DE', { minimumFractionDigits: 2 })} € · ${(KATEGORIEN[rc.category]?.short || '').replace('Firma', it.sheet.firma || 'Firma')}`);
+      const cap = clean(receiptCaption(it, rc));
       try {
         if (rc.fileType === 'pdf') {
           let ok = false;
           try {
             const src = await PDFDocument.load(await rc.blob.arrayBuffer(), { ignoreEncryption: true });
-            const pages = await doc.copyPages(src, src.getPageIndices());
-            pages.forEach((p) => doc.addPage(p)); ok = true;
+            if (perPage === 1) { (await doc.copyPages(src, src.getPageIndices())).forEach((p) => doc.addPage(p)); }
+            else for (const sp of src.getPages()) { const e = await doc.embedPage(sp); slots.push({ kind: 'page', obj: e, w: e.width, h: e.height, cap }); }
+            ok = true;
           } catch (e) { if (!renderPdfFallback) throw e; }
-          if (!ok) for (const im of await renderPdfFallback(rc.blob)) addImagePage(doc, fonts, await doc.embedJpg(im.bytes), cap);
+          if (!ok) for (const im of await renderPdfFallback(rc.blob)) { const img = await doc.embedJpg(im.bytes); if (perPage === 1) addImagePage(doc, fonts, img, cap); else slots.push({ kind: 'img', obj: img, w: img.width, h: img.height, cap }); }
         } else {
           const bytes = new Uint8Array(await rc.blob.arrayBuffer());
           const img = rc.blob.type === 'image/png' ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
-          addImagePage(doc, fonts, img, cap);
+          if (perPage === 1) addImagePage(doc, fonts, img, cap); else slots.push({ kind: 'img', obj: img, w: img.width, h: img.height, cap });
         }
       } catch (e) {
         const p = doc.addPage(A4); caption(p, fonts, cap); p.drawText('Beleg konnte nicht eingebettet werden: ' + clean(e.message), { x: 30, y: 780, size: 10, font: fonts.reg });
       }
+    }
+    // Raster: 2 = untereinander, 4 = 2 x 2
+    const cols = perPage === 4 ? 2 : 1; const rows = perPage === 4 ? 2 : 2;
+    for (let i = 0; i < slots.length; i += cols * rows) {
+      const pg = doc.addPage(A4); const m = 24; const gap = 14;
+      const cw = (A4[0] - 2 * m - (cols - 1) * gap) / cols; const ch = (A4[1] - 2 * m - (rows - 1) * gap) / rows;
+      slots.slice(i, i + cols * rows).forEach((sl, k) => {
+        const c = k % cols; const r = Math.floor(k / cols);
+        const x0 = m + c * (cw + gap); const yTop = A4[1] - m - r * (ch + gap);
+        const capH = 12; const sc = Math.min(cw / sl.w, (ch - capH) / sl.h, 1.2);
+        const w = sl.w * sc; const hh = sl.h * sc;
+        const x = x0 + (cw - w) / 2; const y = yTop - capH - hh;
+        if (sl.kind === 'img') pg.drawImage(sl.obj, { x, y, width: w, height: hh }); else pg.drawPage(sl.obj, { x, y, width: w, height: hh });
+        pg.drawRectangle({ x: x0, y: yTop - ch, width: cw, height: ch, borderColor: PDFLib.rgb(0.85, 0.85, 0.85), borderWidth: 0.5 });
+        pg.drawText(sl.cap.slice(0, cols === 2 ? 70 : 140), { x: x0 + 3, y: yTop - 9, size: cols === 2 ? 6.5 : 7.5, font: fonts.reg, color: PDFLib.rgb(0.35, 0.35, 0.35) });
+      });
     }
   }
   return doc.save();

@@ -1,9 +1,10 @@
-# Reisekosten-App (Firma)
+# Reisekosten-App
 
 Kleine Web-App zum schnellen Erfassen von Reisen und Belegen. Aus den Reisen entstehen automatisch
 die gewohnten Excel-Listen (eine pro Vorgang und Woche) und ein PDF zur Abgabe, auf Wunsch mit allen Quittungen.
 
 ## Ablauf
+0. Einmalig unter *Einstellungen* Name, Kürzel und optional den **Firmennamen** eintragen (ersetzt „Firma“ in Liste und PDF).
 1. **＋ Reise**: Name, nach, von, bis eintragen (Schnellwahl „Mo–Do“). Bei bekanntem Namen werden Hotel und Fahrzeug von der letzten Reise übernommen.
 2. Ab 2 Tagen: **Übernachtung** Hotel/Pauschale, Hotelname, Firma bucht/Selbst gebucht, Frühstücksabzug.
 3. Optional: Kennzeichen, bezahlte Mahlzeiten (Mittag/Abend je Tag), Vorschuss, Privat-PKW-km, Land.

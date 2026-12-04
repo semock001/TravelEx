@@ -88,7 +88,12 @@ export async function buildXlsx(templateBuf, sheet) {
     (all, r, attrs, f) => `<c r="${r}"${attrs.replace(/\s+t="[^"]*"/, '')}>${f}</c>`);
   // Ansicht oben links beginnen
   xml = xml.replace(/ topLeftCell="[A-Z]+\d+"/, '').replace(/<selection [^>]*\/>/, '<selection activeCell="B4" sqref="B4"/>');
+  // Firmenname in Texten der Vorlage einsetzen (Titel, Einkauf, Formel "an … zu zahlen")
+  const firma = (sheet.firma || 'Firma').trim();
+  xml = xml.replace(/<f>[^<]*<\/f>/g, (f) => f.replace(/\b(Firma|Firma)\b/g, esc(firma.replace(/"/g, '""'))));
   zip.file(SHEET, xml);
+  const ssF = zip.file('xl/sharedStrings.xml');
+  if (ssF) zip.file('xl/sharedStrings.xml', (await ssF.async('string')).replace(/(<t[^>]*>)([^<]*)(<\/t>)/g, (m, a, t, b) => a + t.replace(/\b(Firma|Firma)\b/g, esc(firma)) + b));
 
   let wb = await zip.file('xl/workbook.xml').async('string');
   wb = wb.replace(/<calcPr([^>]*?)\/>/, (a, attrs) => `<calcPr${attrs.replace(/\s*fullCalcOnLoad="[^"]*"/, '')} fullCalcOnLoad="1"/>`);

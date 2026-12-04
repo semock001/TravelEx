@@ -13,9 +13,9 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '1.7';
+export const APP_VERSION = '1.8';
 export const APP_DATE = '04.12.2026';
-const DEFAULTS = { mitarbeiter: '', kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
+const DEFAULTS = { mitarbeiter: '', firmenname: '', kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
 
 // ---------------- Daten ----------------
@@ -320,7 +320,7 @@ function renderReceipts(t) {
   el.innerHTML = rcs.map((r) => `<div class="rc ${r.excluded ? 'excluded' : ''}" data-id="${r.id}">
     <div class="th">${r.thumb ? `<img src="${r.thumb}" alt="">` : r.fileType === 'pdf' ? 'PDF' : '—'}</div>
     <div class="mid"><div class="t">${h(r.merchant || (r.status === 'processing' ? 'Wird erkannt …' : 'Beleg'))}</div>
-      <div class="s">${r.date ? C.fmtDate(r.date) : ''} <span class="chip grey">${h(C.KATEGORIEN[r.category]?.short || '–')}</span>
+      <div class="s">${r.date ? C.fmtDate(r.date) : ''} <span class="chip grey">${h(C.catLabel(r.category, S.settings, true) || '–')}</span>
       ${r.status === 'processing' ? '<span class="spin"></span>' : r.status === 'check' ? '<span class="chip warn">prüfen</span>' : ''}${r.excluded ? '<span class="chip grey">nicht abrechnen</span>' : ''}</div></div>
     <div class="amt">${r.amount !== '' && r.amount !== undefined ? C.fmtEur(Number(r.amount)) : ''}</div></div>`).join('');
   $$('.rc', el).forEach((d) => (d.onclick = () => openReceipt(S.receipts.find((r) => r.id === d.dataset.id))));
@@ -392,7 +392,7 @@ function openReceipt(r) {
   dialog(`<h3>${r.isNew ? 'Beleg erfassen' : 'Beleg'}</h3>
     ${imgUrl ? `<img class="preview" src="${imgUrl}" id="rPrev" alt="Beleg">` : r.thumb ? `<img class="preview" src="${r.thumb}" id="rPrev" alt="Beleg">` : ''}
     ${r.status === 'check' ? '<div class="ocr-note">⚠ Nicht alles automatisch erkannt – bitte ergänzen.</div>' : ''}
-    <div class="cats" id="rCats">${cats.map(([k, c]) => `<button type="button" data-c="${k}" class="${r.category === k ? 'on' : ''}">${h(c.label)}</button>`).join('')}</div>
+    <div class="cats" id="rCats">${cats.map(([k]) => `<button type="button" data-c="${k}" class="${r.category === k ? 'on' : ''}">${h(C.catLabel(k, S.settings))}</button>`).join('')}</div>
     <div class="grid3"><label class="f"><span>Datum</span><input type="date" id="rDate" value="${h(r.date)}"></label>
     <label class="f"><span>Betrag brutto €</span><input type="text" inputmode="decimal" id="rAmt" value="${h(numStr(r.amount))}" placeholder="0,00"></label></div>
     <label class="f"><span>Händler / Beschreibung</span><input type="text" id="rMer" value="${h(r.merchant)}"></label>
@@ -529,6 +529,7 @@ async function renderSettings() {
   let est = ''; try { const e = await navigator.storage.estimate(); est = `${(e.usage / 1e6).toFixed(1).replace('.', ',')} MB belegt`; } catch { /* */ }
   const v = freshView(`<div class="card"><h2>Mitarbeiter</h2>
     <label class="f"><span>Name wie in der Liste (z. B. „Nachname, Vorname 40000“)</span><input type="text" data-s="mitarbeiter" value="${h(st.mitarbeiter)}"></label>
+    <label class="f"><span>Firmenname (optional – sonst „Firma“)</span><input type="text" data-s="firmenname" value="${h(st.firmenname)}"></label>
     <label class="f"><span>Kürzel für Dateinamen (z. B. „cko“)</span><input type="text" data-s="kuerzel" value="${h(st.kuerzel)}"></label>
     <label class="f"><span>Standard-Fahrzeug (Kennzeichen)</span><input type="text" data-s="kennzeichen" value="${h(st.kennzeichen)}"></label>
     <div class="grid2"><label class="f"><span>Standard Abfahrt</span><input type="time" data-s="vonZeit" value="${h(st.vonZeit)}"></label><label class="f"><span>Standard Rückkehr</span><input type="time" data-s="bisZeit" value="${h(st.bisZeit)}"></label></div>

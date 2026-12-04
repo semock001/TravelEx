@@ -1,4 +1,4 @@
-// Berechnung nach den Formeln der Vorlage "Reisekostenabrechnung Firma"
+// Berechnung nach den Formeln der Vorlage "Reisekostenabrechnung"
 // Alle Datumswerte als ISO-String "YYYY-MM-DD", gerechnet in UTC.
 
 // Tabelle "Daten" (B = An-/Abreise & ab 8 Std., C = 24 Std., D = Übernachtungspauschale)
@@ -27,7 +27,7 @@ export function setLaender(tab) {
 export const KATEGORIEN = {
   tanken:             { label: 'Tanken',              short: 'Tanken' },
   material_baustelle: { label: 'Material – Baustelle', short: 'Mat. Baustelle' },
-  material_Firma:      { label: 'Material – Firma',      short: 'Mat. Firma' },
+  material_Firma:      { label: 'Material – Firma',     short: 'Mat. Firma' },
   bewirtung:          { label: 'Bewirtung',           short: 'Bewirtung' },
   hotel:              { label: 'Hotel',               short: 'Hotel' },
   auslagen:           { label: 'Auslagen (Bahn, Flug, Parken …)', short: 'Auslagen' },
@@ -164,6 +164,7 @@ export function computeWeek(trip, receipts, monday, settings = {}) {
   const vHere = vWeek === monday;
   const vorschuss = { bank: vHere ? Number(trip.vorschussBank) || 0 : 0, kasse: vHere ? Number(trip.vorschussKasse) || 0 : 0 };
 
+  const firma = (settings.firmenname || '').trim() || 'Firma';
   const sum = (a) => r2(a.reduce((s, v) => s + v, 0));
   const t = {};
   t.vorschuss = r2(vorschuss.bank + vorschuss.kasse);
@@ -181,11 +182,11 @@ export function computeWeek(trip, receipts, monday, settings = {}) {
   t.spesenUndBelege = r2(t.spesenGesamt + t.belege);
   t.gesamt = r2(t.spesenUndBelege + t.hotel + t.fahrzeug + t.kmp);
   t.saldo = r2(t.vorschuss - t.spesenUndBelege - t.hotel - t.fahrzeug - t.kmp);
-  t.saldoText = t.saldo > 0 ? 'an Firma zu zahlen' : 'an Mitarbeiter zu zahlen';
+  t.saldoText = t.saldo > 0 ? `an ${firma} zu zahlen` : 'an Mitarbeiter zu zahlen';
 
   return {
     tripId: trip.id, tripName: trip.name || '', nach: trip.nach || '', monday, kw: isoWeek(monday), land,
-    mitarbeiter: settings.mitarbeiter || '', days, vorschuss, einkauf, hotel, fahrzeuge, kmp, totals: t,
+    mitarbeiter: settings.mitarbeiter || '', firma, days, vorschuss, einkauf, hotel, fahrzeuge, kmp, totals: t,
     receipts: wr.sort((a, b) => receiptDate(trip, a).localeCompare(receiptDate(trip, b))),
     overflowFahrzeuge: fahrzeuge.length > 2,
   };
@@ -193,6 +194,13 @@ export function computeWeek(trip, receipts, monday, settings = {}) {
 
 export function computeTrip(trip, receipts, settings) {
   return weeksOfTrip(trip, receipts).map((m) => computeWeek(trip, receipts, m, settings));
+}
+
+// Kategorie-Bezeichnung mit eingesetztem Firmennamen
+export function catLabel(key, settings = {}, short = false) {
+  const k = KATEGORIEN[key]; if (!k) return '';
+  const firma = (settings.firmenname || '').trim() || 'Firma';
+  return (short ? k.short : k.label).replace('Firma', firma);
 }
 
 export function slug(s) {

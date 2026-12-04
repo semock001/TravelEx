@@ -53,7 +53,7 @@ function drawSheet(page, fonts, s) {
   const MUTED = [0.55, 0.55, 0.55]; const RED = [0.9, 0, 0];
 
   // Kopf
-  text('A', 'K', 2, 'Reisekostenabrechnung Firma', { bold: true, size: 17, align: 'center', valign: 'middle' });
+  text('A', 'K', 2, `Reisekostenabrechnung ${s.firma || 'Firma'}`, { bold: true, size: 17, align: 'center', valign: 'middle' });
   text('A', 'A', 4, 'Mitarbeiter:', { bold: true, size: 10.5 }); rect('B', 4, 'G', 4);
   text('B', 'G', 4, s.mitarbeiter, { bold: true, size: 10.5, align: 'center' });
   text('H', 'H', 4, 'KW:', { bold: true, size: 10.5, align: 'right' });
@@ -115,7 +115,7 @@ function drawSheet(page, fonts, s) {
   grid('C', 27, 'I', 30); [26, 27, 28, 29, 30].forEach((r) => rect('K', r));
   [27, 28, 29, 30].forEach((r) => hl('A', 'B', Y[nextRow(r)]));
   text('A', 'B', 27, '- Baustelle (Verbleib auf Baustelle)', { size: 9.5 });
-  text('A', 'B', 28, '- Firma (Verbleib bei Firma)', { size: 9.5 });
+  text('A', 'B', 28, `- ${s.firma || 'Firma'} (Verbleib bei ${s.firma || 'Firma'})`, { size: 9.5 });
   text('A', 'B', 29, 'Bewirtungsbeleg', { bold: true, size: 11 });
   text('A', 'B', 30, 'sonstige Belege', { bold: true, size: 11 });
   const ek = [['baustelle', 27], ['Firma', 28], ['bewirtung', 29], ['sonstige', 30]];
@@ -215,7 +215,7 @@ export async function buildPdf(items, { withReceipts = true, renderPdfFallback }
     if (!withReceipts) continue;
     for (const rc of it.receipts) {
       if (!rc.blob) continue;
-      const cap = clean(`KW ${it.sheet.kw} · ${fmtDate(rc.date)} · ${rc.merchant || ''} · ${(Number(rc.amount) || 0).toLocaleString('de-DE', { minimumFractionDigits: 2 })} € · ${KATEGORIEN[rc.category]?.short || ''}`);
+      const cap = clean(`KW ${it.sheet.kw} · ${fmtDate(rc.date)} · ${rc.merchant || ''} · ${(Number(rc.amount) || 0).toLocaleString('de-DE', { minimumFractionDigits: 2 })} € · ${(KATEGORIEN[rc.category]?.short || '').replace('Firma', it.sheet.firma || 'Firma')}`);
       try {
         if (rc.fileType === 'pdf') {
           let ok = false;

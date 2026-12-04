@@ -1,0 +1,107 @@
+// Befüllt die Original-Vorlage (xlsx) direkt auf XML-Ebene – Formatierung, Formeln,
+// ausgeblendete Blätter und Druckbereich bleiben unverändert erhalten.
+import { toUTC } from './calc.js';
+
+const COLS = ['C', 'D', 'E', 'F', 'G', 'H', 'I'];
+const SHEET = 'xl/worksheets/sheet1.xml';
+
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const colNum = (ref) => { const c = ref.match(/^[A-Z]+/)[0]; let n = 0; for (const ch of c) n = n * 26 + ch.charCodeAt(0) - 64; return n; };
+const excelSerial = (iso) => Math.round((toUTC(iso) - Date.UTC(1899, 11, 30)) / 86400000);
+
+function setCell(xml, ref, value) {
+  const re = new RegExp(`<c r="${ref}"((?:\\s+[\\w:]+="[^"]*")*)\\s*(?:/>|>([\\s\\S]*?)</c>)`);
+  const m = xml.match(re);
+  let attrs = m ? m[1].replace(/\s+t="[^"]*"/, '') : '';
+  let cell;
+  if (value === null || value === undefined || value === '') cell = `<c r="${ref}"${attrs}/>`;
+  else if (typeof value === 'number') cell = `<c r="${ref}"${attrs}><v>${value}</v></c>`;
+  else cell = `<c r="${ref}"${attrs} t="inlineStr"><is><t xml:space="preserve">${esc(value)}</t></is></c>`;
+  if (m) return xml.replace(re, cell);
+  if (value === null || value === undefined || value === '') return xml;
+  // Zelle existiert nicht: in die Zeile einsortieren
+  const row = ref.match(/\d+$/)[0];
+  const rowRe = new RegExp(`(<row r="${row}"[^>]*?)(/>|>([\\s\\S]*?)</row>)`);
+  const rm = xml.match(rowRe);
+  if (!rm) throw new Error('Zeile fehlt in Vorlage: ' + row);
+  let inner = rm[3] || '';
+  const cells = inner.match(/<c r="[A-Z]+\d+"[\s\S]*?(?:\/>|<\/c>)/g) || [];
+  const n = colNum(ref);
+  let pos = inner.length;
+  for (const c of cells) { const r = c.match(/r="([A-Z]+)\d+"/)[1]; if (colNum(r) > n) { pos = inner.indexOf(c); break; } }
+  inner = inner.slice(0, pos) + cell + inner.slice(pos);
+  return xml.replace(rowRe, `${rm[1]}>${inner}</row>`);
+}
+
+// Zellen, die bei jedem Export geleert werden (Eingabefelder der Vorlage)
+const CLEAR = [
+  'B4', 'D11', 'E11',
+  ...['15', '16', '18', '23', '27', '28', '29', '30'].flatMap((r) => COLS.map((c) => c + r)),
+  'A35', 'C35', 'E35', 'A36', 'C36', 'E36',
+  'A42', 'B42', 'A43', 'B43', ...COLS.map((c) => c + '42'), ...COLS.map((c) => c + '43'),
+  'A49', 'E49',
+];
+
+export async function buildXlsx(templateBuf, sheet) {
+  const zip = await JSZip.loadAsync(templateBuf);
+  let xml = await zip.file(SHEET).async('string');
+  for (const ref of CLEAR) xml = setCell(xml, ref, null);
+
+  const set = (ref, v) => { xml = setCell(xml, ref, v); };
+  set('B4', sheet.mitarbeiter || null);
+  set('I6', excelSerial(sheet.monday));
+  set('I8', sheet.land);
+  if (sheet.vorschuss.bank) set('D11', sheet.vorschuss.bank);
+  if (sheet.vorschuss.kasse) set('E11', sheet.vorschuss.kasse);
+
+  sheet.days.forEach((d, i) => {
+    const c = COLS[i];
+    if (d.inTrip) {
+      set(c + '15', d.von);
+      set(c + '16', d.bis);
+      if (d.x) set(c + '18', 'x');
+      if (d.abzug) set(c + '23', d.abzug);
+    }
+    const e = sheet.einkauf;
+    if (e.baustelle[i]) set(c + '27', e.baustelle[i]);
+    if (e.Firma[i]) set(c + '28', e.Firma[i]);
+    if (e.bewirtung[i]) set(c + '29', e.bewirtung[i]);
+    if (e.sonstige[i]) set(c + '30', e.sonstige[i]);
+  });
+
+  if (sheet.hotel.name) set('A35', sheet.hotel.name);
+  if (sheet.hotel.ausgelegt) set('C35', sheet.hotel.ausgelegt);
+  if (sheet.hotel.anzahl) set('E35', sheet.hotel.anzahl);
+
+  sheet.fahrzeuge.slice(0, 2).forEach((f, j) => {
+    const r = 42 + j;
+    if (f.kennzeichen) set('A' + r, f.kennzeichen);
+    if (f.kmStand) set('B' + r, String(f.kmStand));
+    f.tanken.forEach((v, i) => { if (v) set(COLS[i] + r, v); });
+  });
+
+  if (sheet.kmp.kennzeichen) set('A49', sheet.kmp.kennzeichen);
+  if (sheet.kmp.km) set('E49', sheet.kmp.km);
+
+  // zwischengespeicherte Formelergebnisse entfernen -> Excel rechnet beim Öffnen neu
+  xml = xml.replace(/<c r="([A-Z]+\d+)"((?:\s+[\w:]+="[^"]*")*)>(<f[^>]*\/>|<f[^>]*>[\s\S]*?<\/f>)<v>[\s\S]*?<\/v><\/c>/g,
+    (all, r, attrs, f) => `<c r="${r}"${attrs.replace(/\s+t="[^"]*"/, '')}>${f}</c>`);
+  // Ansicht oben links beginnen
+  xml = xml.replace(/ topLeftCell="[A-Z]+\d+"/, '').replace(/<selection [^>]*\/>/, '<selection activeCell="B4" sqref="B4"/>');
+  zip.file(SHEET, xml);
+
+  let wb = await zip.file('xl/workbook.xml').async('string');
+  wb = wb.replace(/<calcPr([^>]*?)\/>/, (a, attrs) => `<calcPr${attrs.replace(/\s*fullCalcOnLoad="[^"]*"/, '')} fullCalcOnLoad="1"/>`);
+  zip.file('xl/workbook.xml', wb);
+  // calcChain kann nach dem Entfernen der Werte inkonsistent sein -> entfernen
+  if (zip.file('xl/calcChain.xml')) {
+    zip.remove('xl/calcChain.xml');
+    let ct = await zip.file('[Content_Types].xml').async('string');
+    ct = ct.replace(/<Override PartName="\/xl\/calcChain\.xml"[^>]*\/>/, '');
+    zip.file('[Content_Types].xml', ct);
+    let rels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
+    rels = rels.replace(/<Relationship [^>]*Target="calcChain\.xml"[^>]*\/>/, '');
+    zip.file('xl/_rels/workbook.xml.rels', rels);
+  }
+  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}

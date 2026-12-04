@@ -1,0 +1,577 @@
+import { db, uid, requestPersist } from './db.js';
+import * as C from './calc.js';
+import { prepareFile, recognize, parseReceipt, renderPdfPagesAsJpeg } from './ocr.js';
+import { buildXlsx } from './excel.js';
+import { buildPdf } from './pdf.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
+const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
+const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
+
+const DEFAULTS = { mitarbeiter: '', kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
+const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
+
+// ---------------- Daten ----------------
+async function load() {
+  S.settings = { ...DEFAULTS, ...((await db.get('kv', 'settings')) || {}) };
+  S.trips = await db.all('trips');
+  S.receipts = await db.all('receipts');
+}
+const saveSettings = () => db.put('kv', S.settings, 'settings');
+const tripById = (id) => S.trips.find((t) => t.id === id);
+const receiptsOf = (id) => S.receipts.filter((r) => r.tripId === id);
+const sortedTrips = () => [...S.trips].sort((a, b) => (b.von || '').localeCompare(a.von || '') || (b.created || 0) - (a.created || 0));
+const saveTimers = {};
+function saveTrip(t, delay = 300) { clearTimeout(saveTimers[t.id]); saveTimers[t.id] = setTimeout(() => db.put('trips', t), delay); }
+async function saveReceipt(r) { const i = S.receipts.findIndex((x) => x.id === r.id); if (i >= 0) S.receipts[i] = r; else S.receipts.push(r); await db.put('receipts', r); }
+
+function newTrip(base) {
+  const st = S.settings; const last = sortedTrips()[0];
+  const t = {
+    id: uid(), created: Date.now(), name: '', nach: '', von: today(), vonZeit: st.vonZeit, bis: today(), bisZeit: st.bisZeit, land: st.land,
+    uebernachtung: 'hotel', hotelName: '', hotelBuchung: 'firma', fruehstueck: true, kennzeichen: st.kennzeichen || last?.kennzeichen || '',
+    mahlzeiten: [], vorschussBank: '', vorschussKasse: '', privatKennzeichen: '', privatKm: '', reisetage: true, exported: {}, ...base,
+  };
+  return t;
+}
+
+// ---------------- UI-Helfer ----------------
+let toastTimer;
+function toast(msg, action) {
+  const el = $('#toast'); el.innerHTML = h(msg) + (action ? `<button>${h(action.label)}</button>` : '');
+  if (action) el.querySelector('button').onclick = () => { el.classList.remove('show'); action.fn(); };
+  el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), action ? 6000 : 3000);
+}
+function dialog(html, onMount) {
+  const d = $('#dlg'); $('#dlgBody').innerHTML = html;
+  $$('[data-close]', d).forEach((b) => (b.onclick = () => closeDialog()));
+  onMount?.(d); if (!d.open) d.showModal(); return d;
+}
+function freshView(html) { const old = $('#view'); const n = old.cloneNode(false); n.innerHTML = html; old.replaceWith(n); return n; }
+function closeDialog() { const d = $('#dlg'); if (d.open) d.close(); }
+function confirmDlg(text, okLabel = 'OK', danger = false) {
+  return new Promise((res) => {
+    dialog(`<h3>${h(text)}</h3><div class="btn-row end"><button class="btn" value="no">Abbrechen</button><button class="btn ${danger ? 'danger' : 'primary'}" value="yes">${h(okLabel)}</button></div>`);
+    $('#dlg').addEventListener('close', () => res($('#dlg').returnValue === 'yes'), { once: true });
+  });
+}
+function datalist(id, values) { return `<datalist id="${id}">${[...new Set(values.filter(Boolean))].map((v) => `<option value="${h(v)}">`).join('')}</datalist>`; }
+const hist = (key) => sortedTrips().map((t) => t[key]);
+
+function download(bytes, name, type) {
+  const blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+function resultDialog(bytes, name, type, extra = '') {
+  const blob = new Blob([bytes], { type }); const file = new File([blob], name, { type });
+  const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+  const size = blob.size > 1e6 ? (blob.size / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.ceil(blob.size / 1e3) + ' KB';
+  dialog(`<h3>Fertig</h3><p style="margin:0 0 14px"><b>${h(name)}</b><br><small style="color:var(--muted)">${size}</small></p>${extra}
+    <div class="btn-row end"><button class="btn" type="button" data-close>Schließen</button>
+    ${type === 'application/pdf' ? '<button class="btn" type="button" id="rOpen">Öffnen</button>' : ''}
+    ${canShare ? '<button class="btn" type="button" id="rShare">Teilen</button>' : ''}
+    <button class="btn primary" type="button" id="rDl">Speichern</button></div>`, () => {
+    $('#rDl').onclick = () => download(blob, name);
+    if ($('#rOpen')) $('#rOpen').onclick = () => window.open(URL.createObjectURL(blob), '_blank');
+    if ($('#rShare')) $('#rShare').onclick = () => navigator.share({ files: [file], title: name }).catch(() => {});
+  });
+}
+
+// ---------------- Routing ----------------
+function go(hash) { if (location.hash !== hash) location.hash = hash; else render(); }
+window.addEventListener('hashchange', render);
+$('#btnBack').onclick = () => go('#/');
+$('#btnSettings').onclick = () => go('#/settings');
+$('#btnExport').onclick = () => go('#/export');
+
+function setHeader(title, back) { $('#title').textContent = title; $('#btnBack').hidden = !back; }
+function render() {
+  const [, view, id] = location.hash.split('/');
+  S.route = view || '';
+  window.scrollTo(0, 0);
+  if (view === 'trip' && tripById(id)) return renderTrip(tripById(id));
+  if (view === 'export') return renderExport(id);
+  if (view === 'settings') return renderSettings();
+  return renderList();
+}
+
+// ---------------- Liste ----------------
+function tripTotal(t) { return C.r2(C.computeTrip(t, receiptsOf(t.id), S.settings).reduce((s, w) => s + w.totals.gesamt, 0)); }
+function dateRange(t) {
+  if (!t.von) return '';
+  if (t.bis && t.bis !== t.von) return `${wdOf(t.von)} ${C.fmtDate(t.von, t.von.slice(0, 4) !== t.bis.slice(0, 4))} – ${wdOf(t.bis)} ${C.fmtDate(t.bis)}`;
+  return `${wdOf(t.von)} ${C.fmtDate(t.von)}`;
+}
+
+function renderList() {
+  setHeader('Reisekosten', false);
+  const trips = sortedTrips();
+  let html = '';
+  if (!S.settings.mitarbeiter) html += `<div class="banner" id="goSettings">Bitte zuerst einmal deinen Namen (wie in der Excel-Liste) in den Einstellungen eintragen ›</div>`;
+  if (!trips.length) {
+    html += `<div class="card empty"><p style="font-size:1.05rem;color:var(--ink);font-weight:600">Noch keine Reisen</p><p>Lege eine Reise mit Name, Ziel und Datum an. Belege fotografierst du direkt dazu – Excel-Listen und PDF entstehen daraus automatisch.</p></div>`;
+  }
+  let month = '';
+  for (const t of trips) {
+    const m = t.von ? new Date(C.toUTC(t.von)).toLocaleDateString('de-DE', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
+    if (m !== month) { month = m; html += `<div class="month">${h(m)}</div>`; }
+    const rcs = receiptsOf(t.id); const check = rcs.filter((r) => r.status === 'check' || r.status === 'processing').length;
+    const weeks = C.weeksOfTrip(t, rcs); const done = weeks.filter((w) => t.exported?.[w]).length;
+    html += `<button class="card trip" data-id="${t.id}">
+      <div class="row1"><span class="name">${h(t.name || 'Ohne Namen')}</span><span class="sum">${C.fmtEur(tripTotal(t))}</span></div>
+      <div class="meta"><span>${h(dateRange(t))}</span>${t.nach && t.nach !== t.name ? `<span>→ ${h(t.nach)}</span>` : ''}
+        ${weeks.map((w) => `<span class="chip ${t.exported?.[w] ? 'ok' : 'grey'}">KW ${C.isoWeek(w)}${t.exported?.[w] ? ' ✓' : ''}</span>`).join('')}
+        ${rcs.length ? `<span class="chip">${rcs.length} Beleg${rcs.length > 1 ? 'e' : ''}</span>` : ''}
+        ${check ? `<span class="chip warn">${check} prüfen</span>` : ''}
+        ${done && done === weeks.length ? '' : ''}</div></button>`;
+  }
+  html += `<div class="fab-bar"><button class="btn big" id="fabBeleg">📷 Beleg</button><button class="btn big primary" id="fabTrip">＋ Reise</button></div>`;
+  freshView(html);
+  $$('.trip').forEach((b) => (b.onclick = () => go('#/trip/' + b.dataset.id)));
+  $('#fabTrip').onclick = () => newTripDialog();
+  $('#fabBeleg').onclick = () => pickFiles(null);
+  if ($('#goSettings')) $('#goSettings').onclick = () => go('#/settings');
+}
+
+// Schnellanlage: nur Name / nach / von / bis
+function newTripDialog() {
+  const nextMon = C.addDays(C.mondayOf(today()), 7);
+  const thisMon = C.mondayOf(today());
+  dialog(`<h3>Neue Reise</h3>
+    <label class="f"><span>Name / Vorgang</span><input type="text" id="nName" list="dlNames" placeholder="z. B. Musterstadt" autocomplete="off"></label>
+    <label class="f"><span>nach (Ort)</span><input type="text" id="nNach" list="dlNach" autocomplete="off"></label>
+    <div class="grid2"><label class="f"><span>von</span><input type="date" id="nVon" value="${today()}"></label><label class="f"><span>bis</span><input type="date" id="nBis" value="${today()}"></label></div>
+    <div class="btn-row" style="margin:-4px 0 14px">
+      <button type="button" class="btn small" data-r="${thisMon},${C.addDays(thisMon, 3)}">Diese Woche Mo–Do</button>
+      <button type="button" class="btn small" data-r="${nextMon},${C.addDays(nextMon, 3)}">Nächste Mo–Do</button>
+      <button type="button" class="btn small" data-r="${nextMon},${C.addDays(nextMon, 4)}">Nächste Mo–Fr</button>
+    </div>
+    ${datalist('dlNames', hist('name'))}${datalist('dlNach', hist('nach'))}
+    <div class="btn-row end"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" value="ok" id="nOk">Anlegen</button></div>`, () => {
+    $$('[data-r]').forEach((b) => (b.onclick = () => { const [a, z] = b.dataset.r.split(','); $('#nVon').value = a; $('#nBis').value = z; }));
+    $('#nVon').onchange = () => { if ($('#nBis').value < $('#nVon').value) $('#nBis').value = $('#nVon').value; };
+    $('#nName').oninput = () => { // bekannte Reise -> Ziel übernehmen
+      const p = sortedTrips().find((t) => t.name && t.name === $('#nName').value);
+      if (p && !$('#nNach').value) $('#nNach').value = p.nach || '';
+    };
+    setTimeout(() => $('#nName').focus(), 50);
+    $('#nOk').onclick = async (e) => {
+      e.preventDefault();
+      const name = $('#nName').value.trim(); const von = $('#nVon').value; let bis = $('#nBis').value || von;
+      if (!name) { $('#nName').focus(); return; }
+      if (bis < von) bis = von;
+      const prev = sortedTrips().find((t) => t.name === name);
+      const base = prev ? { uebernachtung: prev.uebernachtung, hotelName: prev.hotelName, hotelBuchung: prev.hotelBuchung, fruehstueck: prev.fruehstueck, kennzeichen: prev.kennzeichen, land: prev.land, vonZeit: prev.vonZeit, bisZeit: prev.bisZeit } : {};
+      const t = newTrip({ ...base, name, nach: $('#nNach').value.trim() || name, von, bis });
+      S.trips.push(t); await db.put('trips', t); requestPersist();
+      closeDialog(); go('#/trip/' + t.id);
+    };
+  });
+}
+
+// ---------------- Reise bearbeiten ----------------
+function renderTrip(t) {
+  setHeader(t.name || 'Reise', true);
+  const multi = () => C.isMultiDay(t);
+  const laender = Object.keys(C.LAENDER).map((l) => `<option ${l === t.land ? 'selected' : ''}>${h(l)}</option>`).join('');
+  const v = freshView(`
+  <div class="card">
+    <h2>Reise</h2>
+    <label class="f"><span>Name / Vorgang</span><input type="text" data-k="name" value="${h(t.name)}" list="dlNames" autocomplete="off"></label>
+    <label class="f"><span>nach (Ort)</span><input type="text" data-k="nach" value="${h(t.nach)}" list="dlNach" autocomplete="off"></label>
+    <div class="lbl">von</div><div class="dt" style="margin-bottom:12px"><input type="date" data-k="von" value="${t.von}"><input type="time" data-k="vonZeit" value="${t.vonZeit || ''}"></div>
+    <div class="lbl">bis</div><div class="dt" style="margin-bottom:12px"><input type="date" data-k="bis" value="${t.bis}"><input type="time" data-k="bisZeit" value="${t.bisZeit || ''}"></div>
+    <div id="secNight">
+      <div class="lbl">Übernachtung</div>
+      <div class="seg" data-seg="uebernachtung"><button type="button" data-v="hotel">Hotel</button><button type="button" data-v="pauschale">Pauschale</button></div>
+      <label class="f" id="fHotel"><span id="lHotel">Hotel</span><input type="text" data-k="hotelName" value="${h(t.hotelName)}" list="dlHotel" autocomplete="off"></label>
+      <div id="fBuchung"><div class="lbl">Hotel gebucht durch</div><div class="seg" data-seg="hotelBuchung"><button type="button" data-v="firma">Firma bucht</button><button type="button" data-v="selbst">Selbst gebucht</button></div></div>
+      <label class="check"><input type="checkbox" data-k="fruehstueck" ${t.fruehstueck ? 'checked' : ''}> Frühstücksabzug</label>
+    </div>
+    <label class="f" style="margin-top:8px"><span>Fahrzeug (Kennzeichen, optional)</span><input type="text" data-k="kennzeichen" value="${h(t.kennzeichen)}" list="dlKz" placeholder="z. B. HI AK 640" autocomplete="off"></label>
+    <details class="more" ${t.mahlzeiten?.length || t.vorschussBank || t.vorschussKasse || t.privatKm || t.land !== 'D' || t.reisetage === false ? 'open' : ''}>
+      <summary>Mahlzeiten, Vorschuss & mehr</summary>
+      <div class="inner">
+        <div class="lbl">Bezahlte / gestellte Mahlzeiten (Abzug)</div>
+        <div id="meals"></div>
+        <button type="button" class="btn small" id="addMeal" style="margin-bottom:14px">＋ Mahlzeit</button>
+        <div class="grid2"><label class="f"><span>Vorschuss Bank €</span><input type="text" inputmode="decimal" data-k="vorschussBank" data-num value="${h(numStr(t.vorschussBank))}"></label>
+        <label class="f"><span>Vorschuss Kasse €</span><input type="text" inputmode="decimal" data-k="vorschussKasse" data-num value="${h(numStr(t.vorschussKasse))}"></label></div>
+        <div class="grid2"><label class="f"><span>Privat-PKW Kennzeichen</span><input type="text" data-k="privatKennzeichen" value="${h(t.privatKennzeichen)}"></label>
+        <label class="f"><span>Privat-PKW km</span><input type="text" inputmode="numeric" data-k="privatKm" data-num value="${h(numStr(t.privatKm))}"></label></div>
+        <label class="f"><span>Land</span><select data-k="land">${laender}</select></label>
+        <label class="check"><input type="checkbox" data-k="reisetage" ${t.reisetage !== false ? 'checked' : ''}> Reisetage / Spesen abrechnen (aus = nur Belege)</label>
+      </div>
+    </details>
+  </div>
+  <div class="card">
+    <h2>Belege <span class="spacer"></span><span id="rcSum"></span></h2>
+    <div id="rcList"></div>
+    <div class="btn-row" style="margin-top:10px"><button class="btn primary" id="rcCam">📷 Foto</button><button class="btn" id="rcFile">📎 Datei / PDF</button><button class="btn" id="rcManual">✎ Manuell</button></div>
+  </div>
+  <div class="card"><h2>Abrechnung</h2><div id="weeks"></div></div>
+  <div class="btn-row" style="justify-content:space-between;margin:8px 0 20px">
+    <button class="btn" id="dupTrip">⧉ Folgewoche anlegen</button>
+    <button class="btn danger" id="delTrip">Reise löschen</button>
+  </div>
+  ${datalist('dlNames', hist('name'))}${datalist('dlNach', hist('nach'))}${datalist('dlHotel', hist('hotelName'))}${datalist('dlKz', [...hist('kennzeichen'), S.settings.kennzeichen])}`);
+
+  const refresh = () => {
+    $('#secNight').hidden = !multi();
+    $$('.seg', v).forEach((sg) => $$('button', sg).forEach((b) => b.classList.toggle('on', t[sg.dataset.seg] === b.dataset.v)));
+    const hotel = t.uebernachtung === 'hotel';
+    $('#fBuchung').hidden = !hotel;
+    $('#lHotel').textContent = hotel ? 'Hotel' : 'Unterkunft (optional)';
+    setHeader(t.name || 'Reise', true);
+    renderWeeks(t); renderMeals();
+  };
+  const renderMeals = () => {
+    const days = []; if (t.von && t.bis) for (let d = t.von; d <= t.bis && days.length < 62; d = C.addDays(d, 1)) days.push(d);
+    $('#meals').innerHTML = (t.mahlzeiten || []).map((m, i) => `<div class="meal" data-i="${i}">
+      <select data-mk="datum">${days.map((d) => `<option value="${d}" ${d === m.datum ? 'selected' : ''}>${wdOf(d)} ${C.fmtDate(d, false)}</option>`).join('')}${days.includes(m.datum) ? '' : `<option selected value="${m.datum}">${C.fmtDate(m.datum)}</option>`}</select>
+      <button type="button" class="toggle ${m.mittag ? 'on' : ''}" data-mt="mittag">Mittag</button>
+      <button type="button" class="toggle ${m.abend ? 'on' : ''}" data-mt="abend">Abend</button>
+      <button type="button" class="btn small ghost" data-mdel aria-label="Entfernen">✕</button></div>`).join('');
+  };
+
+  v.addEventListener('input', (e) => {
+    const k = e.target.dataset.k; if (!k) return;
+    let val = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    if (e.target.dataset.num !== undefined) val = val === '' ? '' : parseNum(val);
+    t[k] = val;
+    if (k === 'von' && t.bis < t.von) { t.bis = t.von; $('[data-k=bis]').value = t.bis; }
+    if (k === 'uebernachtung' || k === 'von' || k === 'bis') refresh(); else { renderWeeks(t); setHeader(t.name || 'Reise', true); }
+    saveTrip(t);
+  });
+  v.addEventListener('change', (e) => {
+    if (e.target.dataset.k === 'bis' && t.bis < t.von) { t.von = t.bis; $('[data-k=von]').value = t.von; refresh(); saveTrip(t); }
+    if (e.target.dataset.mk) { const i = +e.target.closest('.meal').dataset.i; t.mahlzeiten[i].datum = e.target.value; saveTrip(t); renderWeeks(t); }
+  });
+  v.addEventListener('click', (e) => {
+    const sb = e.target.closest('.seg button');
+    if (sb) { const k = sb.parentElement.dataset.seg; t[k] = sb.dataset.v; if (k === 'uebernachtung') { t.fruehstueck = sb.dataset.v === 'hotel'; $('[data-k=fruehstueck]').checked = t.fruehstueck; } refresh(); saveTrip(t); return; }
+    const mt = e.target.closest('[data-mt]');
+    if (mt) { const m = t.mahlzeiten[+mt.closest('.meal').dataset.i]; m[mt.dataset.mt] = !m[mt.dataset.mt]; mt.classList.toggle('on', m[mt.dataset.mt]); saveTrip(t); renderWeeks(t); return; }
+    if (e.target.closest('[data-mdel]')) { t.mahlzeiten.splice(+e.target.closest('.meal').dataset.i, 1); renderMeals(); saveTrip(t); renderWeeks(t); }
+  });
+  $('#addMeal').onclick = () => {
+    t.mahlzeiten = t.mahlzeiten || [];
+    const used = new Set(t.mahlzeiten.map((m) => m.datum));
+    let d = t.von; while (used.has(d) && d < t.bis) d = C.addDays(d, 1);
+    t.mahlzeiten.push({ datum: d, mittag: true, abend: false }); renderMeals(); saveTrip(t); renderWeeks(t);
+  };
+  $('#rcCam').onclick = () => pickFiles(t.id, true);
+  $('#rcFile').onclick = () => pickFiles(t.id);
+  $('#rcManual').onclick = () => openReceipt({ id: uid(), tripId: t.id, created: Date.now(), date: t.von <= today() && today() <= t.bis ? today() : t.von, amount: '', category: 'sonstiges', merchant: '', status: 'manual', isNew: true });
+  $('#delTrip').onclick = async () => {
+    const n = receiptsOf(t.id).length;
+    if (!(await confirmDlg(`Reise „${t.name}“${n ? ` mit ${n} Beleg(en)` : ''} löschen?`, 'Löschen', true))) return;
+    for (const r of receiptsOf(t.id)) await db.del('receipts', r.id);
+    S.receipts = S.receipts.filter((r) => r.tripId !== t.id); S.trips = S.trips.filter((x) => x.id !== t.id);
+    await db.del('trips', t.id); go('#/');
+  };
+  $('#dupTrip').onclick = async () => {
+    const shift = Math.max(7, Math.ceil((C.daysBetween(t.von, t.bis) + 1) / 7) * 7);
+    const n = newTrip({ ...t, id: uid(), created: Date.now(), von: C.addDays(t.von, shift), bis: C.addDays(t.bis, shift), mahlzeiten: [], vorschussBank: '', vorschussKasse: '', privatKm: '', exported: {} });
+    S.trips.push(n); await db.put('trips', n); toast('Folgewoche angelegt'); go('#/trip/' + n.id);
+  };
+  refresh(); renderReceipts(t);
+}
+
+function renderWeeks(t) {
+  const el = $('#weeks'); if (!el) return;
+  const sheets = C.computeTrip(t, receiptsOf(t.id), S.settings);
+  if (!sheets.length) { el.innerHTML = '<div class="empty">Bitte Datum eintragen.</div>'; return; }
+  el.innerHTML = sheets.map((s) => {
+    const tt = s.totals;
+    const rows = [['Spesen', tt.spesen], ['Verpflegungsabzug', -tt.abzug], ['Belege', tt.belege], ['Hotel', tt.hotel], ['Fahrzeug', tt.fahrzeug], ['Km-Pauschale', tt.kmp], ['Vorschuss', -tt.vorschuss]].filter((r) => r[1]);
+    return `<div style="margin-bottom:14px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>KW ${s.kw}</b><span style="color:var(--muted);font-size:.88rem">${C.fmtDate(s.monday, false)} – ${C.fmtDate(C.addDays(s.monday, 6))}</span>
+      ${t.exported?.[s.monday] ? `<span class="chip ok">abgegeben ${C.fmtDate(t.exported[s.monday], false)}</span>` : ''}</div>
+      <table class="sumtbl">${rows.map((r) => `<tr><td>${r[0]}</td><td>${C.fmtEur(r[1])}</td></tr>`).join('')}
+      <tr class="total"><td>${h(tt.saldoText)}</td><td>${C.fmtEur(Math.abs(tt.saldo))}</td></tr></table>
+      <div class="btn-row" style="margin-top:8px"><button class="btn small" data-xl="${s.monday}">Excel</button><button class="btn small" data-pdf="${s.monday}">PDF</button></div></div>`;
+  }).join('');
+  $$('[data-xl]', el).forEach((b) => (b.onclick = () => exportExcel([{ trip: t, monday: b.dataset.xl }])));
+  $$('[data-pdf]', el).forEach((b) => (b.onclick = () => exportPdf([{ trip: t, monday: b.dataset.pdf }], true)));
+}
+
+function renderReceipts(t) {
+  const el = $('#rcList'); if (!el) return;
+  const rcs = receiptsOf(t.id).sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.created - b.created);
+  $('#rcSum').textContent = rcs.length ? C.fmtEur(rcs.filter((r) => !r.excluded).reduce((s, r) => s + (Number(r.amount) || 0), 0)) : '';
+  if (!rcs.length) { el.innerHTML = '<div class="hint">Noch keine Belege. Foto oder PDF hinzufügen – Datum, Betrag und Art werden automatisch erkannt.</div>'; return; }
+  el.innerHTML = rcs.map((r) => `<div class="rc ${r.excluded ? 'excluded' : ''}" data-id="${r.id}">
+    <div class="th">${r.thumb ? `<img src="${r.thumb}" alt="">` : r.fileType === 'pdf' ? 'PDF' : '—'}</div>
+    <div class="mid"><div class="t">${h(r.merchant || (r.status === 'processing' ? 'Wird erkannt …' : 'Beleg'))}</div>
+      <div class="s">${r.date ? C.fmtDate(r.date) : ''} <span class="chip grey">${h(C.KATEGORIEN[r.category]?.short || '–')}</span>
+      ${r.status === 'processing' ? '<span class="spin"></span>' : r.status === 'check' ? '<span class="chip warn">prüfen</span>' : ''}${r.excluded ? '<span class="chip grey">nicht abrechnen</span>' : ''}</div></div>
+    <div class="amt">${r.amount !== '' && r.amount !== undefined ? C.fmtEur(Number(r.amount)) : ''}</div></div>`).join('');
+  $$('.rc', el).forEach((d) => (d.onclick = () => openReceipt(S.receipts.find((r) => r.id === d.dataset.id))));
+}
+
+function refreshCurrent() {
+  const [, view, id] = location.hash.split('/');
+  if (view === 'trip' && tripById(id)) { renderReceipts(tripById(id)); renderWeeks(tripById(id)); }
+  else if (!view || view === '') renderList();
+}
+
+// ---------------- Belege ----------------
+let pickTarget = null;
+function pickFiles(tripId, camera = false) {
+  if (!S.trips.length) { toast('Bitte zuerst eine Reise anlegen'); return; }
+  pickTarget = tripId; const inp = camera ? $('#fileCamera') : $('#fileAny'); inp.value = ''; inp.click();
+}
+['#fileCamera', '#fileAny'].forEach((s) => $(s).addEventListener('change', (e) => { const files = [...e.target.files]; if (files.length) addFiles(files, pickTarget); }));
+
+function tripForDate(date) {
+  const ts = sortedTrips();
+  if (date) {
+    const hit = ts.find((t) => t.von <= date && date <= t.bis); if (hit) return hit;
+    const wk = ts.find((t) => C.mondayOf(t.von) === C.mondayOf(date) || C.mondayOf(t.bis) === C.mondayOf(date)); if (wk) return wk;
+  }
+  return ts.find((t) => t.von <= today()) || ts[ts.length - 1];
+}
+
+let queue = Promise.resolve();
+function addFiles(files, tripId) {
+  for (const file of files) {
+    const r = { id: uid(), tripId: tripId || '__pending', autoAssign: !tripId, created: Date.now(), date: '', amount: '', category: '', merchant: '', status: 'processing' };
+    queue = queue.then(() => processFile(file, r)).catch((e) => console.error(e));
+  }
+  if (files.length > 1) toast(`${files.length} Belege werden erkannt …`);
+}
+async function processFile(file, r) {
+  let prep;
+  try { prep = await prepareFile(file); } catch (e) { toast('Datei nicht lesbar: ' + e.message); return; }
+  Object.assign(r, { blob: prep.blob, fileType: prep.fileType, thumb: prep.thumb, fileName: file.name });
+  if (r.tripId === '__pending') r.tripId = tripForDate(today())?.id;
+  await saveReceipt(r); refreshCurrent();
+  let text = '';
+  if (S.settings.ocr) {
+    try { text = await recognize(prep); } catch (e) { console.warn(e); toast('Texterkennung nicht verfügbar (offline?) – bitte Werte eintragen'); }
+  } else text = prep.text || '';
+  const p = parseReceipt(text);
+  r.ocrText = text.slice(0, 5000);
+  r.date = p.date || ''; r.amount = p.amount || ''; r.merchant = p.merchant || ''; r.vat = p.vat || ''; r.liters = p.liters || '';
+  r.category = p.category || 'sonstiges';
+  const trip = tripById(r.tripId);
+  if (r.category === 'tanken') r.kennzeichen = trip?.kennzeichen || S.settings.kennzeichen || '';
+  if (r.category === 'hotel' && trip && trip.hotelBuchung !== 'selbst' && trip.uebernachtung === 'hotel') r.note = 'Hinweis: Hotel laut Reise „Firma bucht“';
+  if (!r.date && trip) r.date = trip.von;
+  // Beleg von der Startseite: per erkanntem Datum der passenden Reise zuordnen
+  if (r.autoAssign && p.date) { const t2 = tripForDate(p.date); if (t2) r.tripId = t2.id; }
+  delete r.autoAssign;
+  r.status = p.amount && p.date ? 'ok' : 'check';
+  await saveReceipt(r); refreshCurrent();
+  const t3 = tripById(r.tripId);
+  if (!location.hash.startsWith('#/trip/' + r.tripId)) toast(`Beleg ${r.amount ? C.fmtEur(r.amount) : ''} → ${t3?.name || ''}`, { label: 'Öffnen', fn: () => openReceipt(r) });
+  else if (r.status === 'check') toast('Beleg bitte prüfen – nicht alles erkannt', { label: 'Öffnen', fn: () => openReceipt(r) });
+}
+
+function openReceipt(r) {
+  const cats = Object.entries(C.KATEGORIEN);
+  const trips = sortedTrips();
+  const imgUrl = r.blob && r.fileType === 'image' ? URL.createObjectURL(r.blob) : '';
+  dialog(`<h3>${r.isNew ? 'Beleg erfassen' : 'Beleg'}</h3>
+    ${imgUrl ? `<img class="preview" src="${imgUrl}" id="rPrev" alt="Beleg">` : r.thumb ? `<img class="preview" src="${r.thumb}" id="rPrev" alt="Beleg">` : ''}
+    ${r.status === 'check' ? '<div class="ocr-note">⚠ Nicht alles automatisch erkannt – bitte ergänzen.</div>' : ''}
+    <div class="cats" id="rCats">${cats.map(([k, c]) => `<button type="button" data-c="${k}" class="${r.category === k ? 'on' : ''}">${h(c.label)}</button>`).join('')}</div>
+    <div class="grid3"><label class="f"><span>Datum</span><input type="date" id="rDate" value="${h(r.date)}"></label>
+    <label class="f"><span>Betrag brutto €</span><input type="text" inputmode="decimal" id="rAmt" value="${h(numStr(r.amount))}" placeholder="0,00"></label></div>
+    <label class="f"><span>Händler / Beschreibung</span><input type="text" id="rMer" value="${h(r.merchant)}"></label>
+    <div class="grid2"><label class="f"><span>MwSt</span><select id="rVat"><option value="">–</option>${['19', '7', '0'].map((x) => `<option ${String(r.vat) === x ? 'selected' : ''} value="${x}">${x} %</option>`).join('')}</select></label>
+    <label class="f"><span>Bezahlt</span><select id="rPay">${['privat (Karte)', 'bar', 'Firmenkarte'].map((x) => `<option ${r.payment === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+    <div id="rTank"><div class="grid2"><label class="f"><span>Kennzeichen</span><input type="text" id="rKz" value="${h(r.kennzeichen ?? '')}" list="dlKz2"></label><label class="f"><span>Kilometerstand</span><input type="text" inputmode="numeric" id="rKm" value="${h(r.kmStand ?? '')}"></label></div>
+      <label class="f"><span>Liter</span><input type="text" inputmode="decimal" id="rLit" value="${h(r.liters ?? '')}"></label></div>
+    <div id="rBew"><label class="f"><span>Anlass der Bewirtung</span><input type="text" id="rAnl" value="${h(r.anlass ?? '')}"></label><label class="f"><span>Teilnehmer</span><input type="text" id="rTeil" value="${h(r.teilnehmer ?? '')}"></label></div>
+    <label class="f"><span>Notiz</span><input type="text" id="rNote" value="${h(r.note ?? '')}"></label>
+    <label class="f"><span>Reise</span><select id="rTrip">${trips.map((t) => `<option value="${t.id}" ${t.id === r.tripId ? 'selected' : ''}>${h(t.name)} · ${C.fmtDate(t.von, false)}–${C.fmtDate(t.bis, false)}</option>`).join('')}</select></label>
+    <label class="check"><input type="checkbox" id="rExcl" ${r.excluded ? 'checked' : ''}> Nicht abrechnen (z. B. Firmenkarte) – nur als Beleg anhängen</label>
+    ${datalist('dlKz2', [...hist('kennzeichen'), S.settings.kennzeichen])}
+    <div class="btn-row" style="justify-content:space-between;margin-top:8px">
+      <div class="btn-row">${r.isNew ? '' : '<button type="button" class="btn danger small" id="rDel">Löschen</button>'}${r.blob && !r.isNew ? '<button type="button" class="btn small" id="rRe">Neu erkennen</button>' : ''}</div>
+      <div class="btn-row"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" id="rSave">Speichern</button></div></div>`, (d) => {
+    const vis = () => { const c = $('.cats .on')?.dataset.c; $('#rTank').hidden = c !== 'tanken'; $('#rBew').hidden = c !== 'bewirtung'; };
+    $$('#rCats button').forEach((b) => (b.onclick = () => { $$('#rCats button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); if (b.dataset.c === 'tanken' && !$('#rKz').value) $('#rKz').value = tripById($('#rTrip').value)?.kennzeichen || ''; vis(); }));
+    $('#rPay').onchange = () => { if ($('#rPay').value === 'Firmenkarte') $('#rExcl').checked = true; };
+    vis();
+    if ($('#rPrev')) $('#rPrev').onclick = () => window.open(imgUrl || URL.createObjectURL(r.blob), '_blank');
+    if (r.fileType === 'pdf' && $('#rPrev')) $('#rPrev').onclick = () => window.open(URL.createObjectURL(r.blob), '_blank');
+    d.addEventListener('close', () => imgUrl && URL.revokeObjectURL(imgUrl), { once: true });
+    if (r.isNew) setTimeout(() => $('#rAmt').focus(), 60);
+    $('#rSave').onclick = async (e) => {
+      e.preventDefault();
+      const amt = parseNum($('#rAmt').value);
+      if (!amt) { $('#rAmt').focus(); toast('Bitte Betrag eintragen'); return; }
+      Object.assign(r, {
+        category: $('.cats .on')?.dataset.c || 'sonstiges', date: $('#rDate').value, amount: amt, merchant: $('#rMer').value.trim(), vat: $('#rVat').value,
+        payment: $('#rPay').value, kennzeichen: $('#rKz').value.trim(), kmStand: $('#rKm').value.trim(), liters: $('#rLit').value.trim(),
+        anlass: $('#rAnl').value.trim(), teilnehmer: $('#rTeil').value.trim(), note: $('#rNote').value.trim(), tripId: $('#rTrip').value, excluded: $('#rExcl').checked,
+        status: r.status === 'processing' ? 'processing' : 'ok',
+      });
+      delete r.isNew;
+      await saveReceipt(r); closeDialog(); refreshCurrent();
+    };
+    if ($('#rDel')) $('#rDel').onclick = async () => {
+      closeDialog();
+      if (!(await confirmDlg('Beleg löschen?', 'Löschen', true))) return openReceipt(r);
+      S.receipts = S.receipts.filter((x) => x.id !== r.id); await db.del('receipts', r.id); refreshCurrent();
+    };
+    if ($('#rRe')) $('#rRe').onclick = async () => {
+      closeDialog(); r.status = 'processing'; await saveReceipt(r); refreshCurrent();
+      const f = new File([r.blob], r.fileName || (r.fileType === 'pdf' ? 'beleg.pdf' : 'beleg.jpg'), { type: r.blob.type });
+      queue = queue.then(() => processFile(f, r));
+    };
+  });
+}
+
+// ---------------- Export ----------------
+async function getTemplate() {
+  const own = await db.get('kv', 'template');
+  if (own) return own;
+  const res = await fetch('vorlage.xlsx');
+  if (!res.ok) throw new Error('Keine Excel-Vorlage gefunden – bitte in den Einstellungen laden.');
+  return res.arrayBuffer();
+}
+function sheetsFor(sel) {
+  return sel.map(({ trip, monday }) => C.computeWeek(trip, receiptsOf(trip.id), monday, S.settings))
+    .sort((a, b) => a.monday.localeCompare(b.monday) || a.tripName.localeCompare(b.tripName));
+}
+async function exportExcel(sel) {
+  if (!S.settings.mitarbeiter) toast('Tipp: Namen in den Einstellungen eintragen');
+  try {
+    const tpl = await getTemplate();
+    const sheets = sheetsFor(sel);
+    const used = {};
+    const files = [];
+    for (const s of sheets) {
+      let base = C.sheetFileBase(s, S.settings); used[base] = (used[base] || 0) + 1; if (used[base] > 1) base += '_' + used[base];
+      files.push({ name: base + '.xlsx', bytes: await buildXlsx(tpl, s) });
+    }
+    const XT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if (files.length === 1) return resultDialog(files[0].bytes, files[0].name, XT);
+    const zip = new JSZip(); files.forEach((f) => zip.file(f.name, f.bytes));
+    const z = await zip.generateAsync({ type: 'uint8array' });
+    const k = (S.settings.kuerzel || 'rk').toLowerCase();
+    resultDialog(z, `${k}_reisekosten_kw${sheets[0].kw}-${sheets[sheets.length - 1].kw}.zip`, 'application/zip', `<p class="hint">${files.length} Excel-Dateien im ZIP</p>`);
+  } catch (e) { console.error(e); toast('Excel-Export fehlgeschlagen: ' + e.message); }
+}
+async function exportPdf(sel, withReceipts) {
+  dialog(`<h3>PDF wird erstellt …</h3><div class="progress"><div style="width:40%"></div></div>`);
+  try {
+    const sheets = sheetsFor(sel);
+    const items = sheets.map((s) => ({ sheet: s, receipts: s.receipts.filter((r) => r.blob) }));
+    // auch "nicht abrechnen"-Belege als Anhang mitnehmen
+    if (withReceipts) for (const it of items) {
+      const trip = tripById(it.sheet.tripId); const end = C.addDays(it.sheet.monday, 6);
+      receiptsOf(trip.id).filter((r) => r.excluded && r.blob && (() => { const d = C.receiptDate(trip, r); return d >= it.sheet.monday && d <= end; })()).forEach((r) => it.receipts.push(r));
+    }
+    const bytes = await buildPdf(items, { withReceipts, renderPdfFallback: renderPdfPagesAsJpeg });
+    const k = (S.settings.kuerzel || 'rk').toLowerCase();
+    const kws = [...new Set(sheets.map((s) => s.kw))];
+    const names = [...new Set(sheets.map((s) => C.slug(s.tripName)))];
+    const name = `${k}_${sheets[0].monday.slice(0, 4)}_kw${kws.length > 1 ? `${kws[0]}-${kws[kws.length - 1]}` : kws[0]}${names.length === 1 ? '_' + names[0] : ''}.pdf`;
+    closeDialog();
+    resultDialog(bytes, name, 'application/pdf', `<label class="check" style="margin-bottom:10px"><input type="checkbox" id="markDone"> Als abgegeben markieren</label>`);
+    $('#markDone').onchange = async (e) => {
+      for (const { trip, monday } of sel) { trip.exported = trip.exported || {}; if (e.target.checked) trip.exported[monday] = today(); else delete trip.exported[monday]; await db.put('trips', trip); }
+      refreshCurrent();
+    };
+  } catch (e) { console.error(e); closeDialog(); toast('PDF fehlgeschlagen: ' + e.message); }
+}
+
+function renderExport() {
+  setHeader('Abrechnung erstellen', true);
+  const groups = sortedTrips().map((t) => ({ t, sheets: C.computeTrip(t, receiptsOf(t.id), S.settings) })).filter((g) => g.sheets.length);
+  if (!groups.length) { freshView('<div class="card empty">Noch keine Reisen vorhanden.</div>'); return; }
+  const v = freshView(`<div class="card">
+    <h2>Wochen auswählen <span class="spacer"></span><button class="btn small ghost" id="selOpen">Offene</button><button class="btn small ghost" id="selAll">Alle</button><button class="btn small ghost" id="selNone">Keine</button></h2>
+    ${groups.map((g) => `<div style="margin-top:6px"><div class="lbl" style="margin:10px 0 0">${h(g.t.name)} ${g.t.nach && g.t.nach !== g.t.name ? '→ ' + h(g.t.nach) : ''}</div>
+      ${g.sheets.map((s) => `<label class="wk"><input type="checkbox" data-t="${g.t.id}" data-m="${s.monday}" ${g.t.exported?.[s.monday] ? '' : 'checked'}>
+        <div class="info"><b>KW ${s.kw}</b> · ${C.fmtDate(s.monday, false)}–${C.fmtDate(C.addDays(s.monday, 6), false)} ${g.t.exported?.[s.monday] ? `<span class="chip ok">abgegeben ${C.fmtDate(g.t.exported[s.monday], false)}</span>` : ''}
+        <small>${s.receipts.length} Beleg(e) · ${h(s.totals.saldoText)}</small></div><b>${C.fmtEur(Math.abs(s.totals.saldo))}</b></label>`).join('')}</div>`).join('')}
+  </div>
+  <div class="card"><label class="check"><input type="checkbox" id="withRc" checked> Quittungen / Belege anhängen</label>
+    <div class="hint" id="selInfo"></div>
+    <div class="btn-row"><button class="btn primary big" id="doPdf">PDF erstellen</button><button class="btn big" id="doXl">Excel-Listen</button></div></div>`);
+  const sel = () => $$('.wk input:checked').map((c) => ({ trip: tripById(c.dataset.t), monday: c.dataset.m }));
+  const upd = () => { const n = sel().length; $('#selInfo').textContent = `${n} Woche(n) ausgewählt`; $('#doPdf').disabled = $('#doXl').disabled = !n; };
+  v.addEventListener('change', upd);
+  $('#selAll').onclick = () => { $$('.wk input').forEach((c) => (c.checked = true)); upd(); };
+  $('#selNone').onclick = () => { $$('.wk input').forEach((c) => (c.checked = false)); upd(); };
+  $('#selOpen').onclick = () => { $$('.wk input').forEach((c) => (c.checked = !tripById(c.dataset.t).exported?.[c.dataset.m])); upd(); };
+  $('#doPdf').onclick = () => exportPdf(sel(), $('#withRc').checked);
+  $('#doXl').onclick = () => exportExcel(sel());
+  upd();
+}
+
+// ---------------- Einstellungen ----------------
+async function renderSettings() {
+  setHeader('Einstellungen', true);
+  const st = S.settings; const own = await db.get('kv', 'template');
+  let est = ''; try { const e = await navigator.storage.estimate(); est = `${(e.usage / 1e6).toFixed(1).replace('.', ',')} MB belegt`; } catch { /* */ }
+  const v = freshView(`<div class="card"><h2>Mitarbeiter</h2>
+    <label class="f"><span>Name wie in der Liste (z. B. „Nachname, Vorname 40000“)</span><input type="text" data-s="mitarbeiter" value="${h(st.mitarbeiter)}"></label>
+    <label class="f"><span>Kürzel für Dateinamen (z. B. „cko“)</span><input type="text" data-s="kuerzel" value="${h(st.kuerzel)}"></label>
+    <label class="f"><span>Standard-Fahrzeug (Kennzeichen)</span><input type="text" data-s="kennzeichen" value="${h(st.kennzeichen)}"></label>
+    <div class="grid2"><label class="f"><span>Standard Abfahrt</span><input type="time" data-s="vonZeit" value="${h(st.vonZeit)}"></label><label class="f"><span>Standard Rückkehr</span><input type="time" data-s="bisZeit" value="${h(st.bisZeit)}"></label></div>
+    <div class="grid2"><label class="f"><span>Standard-Land</span><select data-s="land">${Object.keys(C.LAENDER).map((l) => `<option ${l === st.land ? 'selected' : ''}>${h(l)}</option>`).join('')}</select></label>
+    <label class="f"><span>€ / km Privat-PKW</span><input type="text" inputmode="decimal" data-s="kmRate" data-num value="${h(numStr(st.kmRate))}"></label></div>
+    <label class="check"><input type="checkbox" data-s="ocr" ${st.ocr ? 'checked' : ''}> Belege automatisch erkennen (Texterkennung)</label>
+  </div>
+  <div class="card"><h2>Excel-Vorlage</h2>
+    <p class="hint">${own ? '✓ Eigene Vorlage geladen.' : 'Es wird die mitgelieferte Vorlage verwendet.'} Die Werte werden direkt in die Original-Vorlage geschrieben, Formeln rechnen in Excel.</p>
+    <div class="btn-row"><button class="btn" id="tplLoad">Vorlage laden (.xlsx)</button>${own ? '<button class="btn" id="tplReset">Mitgelieferte verwenden</button>' : ''}</div></div>
+  <div class="card"><h2>Datensicherung</h2>
+    <p class="hint">Alle Daten liegen nur auf diesem Gerät im Browser${est ? ` (${est})` : ''}. Regelmäßig sichern – z. B. vor dem Löschen der Browserdaten oder für ein anderes Gerät.</p>
+    <div class="btn-row"><button class="btn" id="bkExp">Sichern (Datei)</button><button class="btn" id="bkImp">Wiederherstellen</button></div></div>
+  <div class="card"><h2>Pauschalen</h2>
+    <table class="sumtbl"><tr><td><b>Land</b></td><td><b>An/Ab · 24 h · Übern.</b></td></tr>${Object.entries(C.LAENDER).map(([l, r]) => `<tr><td>${h(l)}</td><td>${r.b} € · ${r.c} € · ${r.u} €</td></tr>`).join('')}</table>
+    <p class="hint">Abzüge: Frühstück 20 %, Mittag/Abend je 40 % des gesetzlichen 24-h-Satzes (D: 5,60 € / 11,20 €).</p></div>`);
+  v.addEventListener('input', (e) => { const k = e.target.dataset.s; if (!k) return; st[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.dataset.num !== undefined ? parseNum(e.target.value) : e.target.value; saveSettings(); });
+  $('#tplLoad').onclick = () => { $('#fileTemplate').value = ''; $('#fileTemplate').click(); };
+  if ($('#tplReset')) $('#tplReset').onclick = async () => { await db.del('kv', 'template'); renderSettings(); };
+  $('#bkExp').onclick = backupExport;
+  $('#bkImp').onclick = () => { $('#fileImport').value = ''; $('#fileImport').click(); };
+}
+$('#fileTemplate').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const buf = await f.arrayBuffer(); const z = await JSZip.loadAsync(buf); if (!z.file('xl/worksheets/sheet1.xml')) throw new Error('Unbekanntes Format'); await db.put('kv', buf, 'template'); toast('Vorlage gespeichert'); renderSettings(); } catch (err) { toast('Vorlage ungültig: ' + err.message); }
+});
+
+const blobToB64 = (b) => new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); });
+async function backupExport() {
+  const receipts = [];
+  for (const r of S.receipts) { const c = { ...r }; if (r.blob) { c.blob = await blobToB64(r.blob); c.blobType = r.blob.type; } receipts.push(c); }
+  const data = { app: 'reisekosten', version: 1, date: new Date().toISOString(), settings: S.settings, trips: S.trips, receipts };
+  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `reisekosten_sicherung_${today()}.json`);
+}
+$('#fileImport').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (data.app !== 'reisekosten') throw new Error('Keine Sicherungsdatei');
+    if (!(await confirmDlg(`${data.trips.length} Reisen und ${data.receipts.length} Belege übernehmen? Gleiche Einträge werden überschrieben.`, 'Übernehmen'))) return;
+    for (const t of data.trips) await db.put('trips', t);
+    for (const r of data.receipts) { if (typeof r.blob === 'string') r.blob = await (await fetch(r.blob)).blob(); delete r.blobType; await db.put('receipts', r); }
+    if (data.settings && !S.settings.mitarbeiter) await db.put('kv', { ...S.settings, ...data.settings }, 'settings');
+    await load(); toast('Wiederhergestellt'); go('#/');
+  } catch (err) { toast('Import fehlgeschlagen: ' + err.message); }
+});
+
+// ---------------- Start ----------------
+(async () => {
+  await load();
+  // hängengebliebene Erkennungen (App während Erkennung geschlossen)
+  for (const r of S.receipts) if (r.status === 'processing') { r.status = 'check'; await db.put('receipts', r); }
+  render();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

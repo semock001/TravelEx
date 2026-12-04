@@ -205,6 +205,7 @@ function renderTrip(t) {
         <button type="button" class="btn small" id="addMeal" style="margin-bottom:14px">＋ Mahlzeit</button>
         <div class="grid2"><label class="f"><span>Vorschuss Bank €</span><input type="text" inputmode="decimal" data-k="vorschussBank" data-num value="${h(numStr(t.vorschussBank))}"></label>
         <label class="f"><span>Vorschuss Kasse €</span><input type="text" inputmode="decimal" data-k="vorschussKasse" data-num value="${h(numStr(t.vorschussKasse))}"></label></div>
+        <label class="f" id="fVW"><span>Vorschuss abrechnen in</span><select data-k="vorschussWoche" id="selVW"></select></label>
         <div class="grid2"><label class="f"><span>Privat-PKW Kennzeichen</span><input type="text" data-k="privatKennzeichen" value="${h(t.privatKennzeichen)}"></label>
         <label class="f"><span>Privat-PKW km</span><input type="text" inputmode="numeric" data-k="privatKm" data-num value="${h(numStr(t.privatKm))}"></label></div>
         <label class="f"><span>Land</span><select data-k="land">${laender}</select></label>
@@ -231,7 +232,13 @@ function renderTrip(t) {
     $('#fBuchung').hidden = !hotel;
     $('#lHotel').textContent = hotel ? 'Hotel' : 'Unterkunft (optional)';
     setHeader(t.name || 'Reise', true);
-    renderWeeks(t); renderMeals();
+    renderWeeks(t); renderMeals(); renderVW();
+  };
+  const renderVW = () => {
+    const ws = []; if (t.von && t.bis) for (let m = C.mondayOf(t.von); m <= t.bis; m = C.addDays(m, 7)) ws.push(m);
+    if (t.vorschussWoche && !ws.includes(t.vorschussWoche)) t.vorschussWoche = '';
+    $('#fVW').hidden = ws.length < 2;
+    $('#selVW').innerHTML = ws.map((m, i) => `<option value="${i === 0 ? '' : m}" ${(t.vorschussWoche || '') === (i === 0 ? '' : m) ? 'selected' : ''}>KW ${C.isoWeek(m)} (${C.fmtDate(m, false)})</option>`).join('');
   };
   const renderMeals = () => {
     const days = []; if (t.von && t.bis) for (let d = t.von; d <= t.bis && days.length < 62; d = C.addDays(d, 1)) days.push(d);

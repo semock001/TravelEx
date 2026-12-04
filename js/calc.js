@@ -14,6 +14,7 @@ export const LAENDER = {
   'P-Warschau':   { b: 27, c: 40, u: 143, g24: 40 },
   'P-Übrige':     { b: 23, c: 34, u: 124, g24: 34 },
   'Österreich':   { b: 33, c: 50, u: 117, g24: 50 },
+  'US-Boston':    { b: 42, c: 63, u: 333, g24: 63 },
 };
 
 // Werte aus der geladenen Excel-Vorlage übernehmen (überschreibt die Standardtabelle)
@@ -65,6 +66,7 @@ export function weeksOfTrip(trip, receipts = []) {
     for (let d = trip.von; d <= trip.bis; d = addDays(d, 1)) set.add(mondayOf(d));
   }
   if (trip.von) set.add(mondayOf(trip.von));
+  if (trip.vorschussWoche && (Number(trip.vorschussBank) || Number(trip.vorschussKasse))) set.add(trip.vorschussWoche);
   for (const rc of receipts) if (!rc.excluded) set.add(mondayOf(receiptDate(trip, rc)));
   return [...set].sort();
 }
@@ -101,8 +103,9 @@ export function computeWeek(trip, receipts, monday, settings = {}) {
         if (meal?.abend) { abz += 0.4 * R.g24; day.abzugInfo.push('Abend'); }
         day.abzug = r2(Math.min(abz, day.spesen));
       }
-      day.gesetzl = r2(day.spesen / 150 * 100);
-      day.pausch = r2(day.spesen / 150 * 50);
+      // Inland: 2/3 gesetzlich, 1/3 pauschal versteuert; Ausland: komplett gesetzlich (wie Vorlage Zeile 21/22)
+      day.gesetzl = land === 'D' ? r2(day.spesen / 150 * 100) : day.spesen;
+      day.pausch = land === 'D' ? r2(day.spesen / 150 * 50) : 0;
     }
     days.push(day);
   }
@@ -157,7 +160,9 @@ export function computeWeek(trip, receipts, monday, settings = {}) {
   const kmp = { kennzeichen: firstWeek ? (trip.privatKennzeichen || '') : '', rate: kmRate, km: firstWeek ? Number(trip.privatKm) || 0 : 0 };
   kmp.summe = r2(kmp.rate * kmp.km);
 
-  const vorschuss = { bank: firstWeek ? Number(trip.vorschussBank) || 0 : 0, kasse: firstWeek ? Number(trip.vorschussKasse) || 0 : 0 };
+  const vWeek = trip.vorschussWoche || mondayOf(trip.von || monday);
+  const vHere = vWeek === monday;
+  const vorschuss = { bank: vHere ? Number(trip.vorschussBank) || 0 : 0, kasse: vHere ? Number(trip.vorschussKasse) || 0 : 0 };
 
   const sum = (a) => r2(a.reduce((s, v) => s + v, 0));
   const t = {};

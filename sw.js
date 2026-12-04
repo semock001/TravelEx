@@ -1,5 +1,5 @@
 // Offline-Cache: App-Dateien sofort, Texterkennung beim ersten Gebrauch
-const VERSION = 'rk-v6';
+const VERSION = 'rk-v7';
 const APP = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/calc.js', 'js/db.js', 'js/excel.js', 'js/ocr.js', 'js/pdf.js',
   'vendor/jszip.min.js', 'vendor/pdf-lib.min.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vorlage.xlsx',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];

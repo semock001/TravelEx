@@ -13,7 +13,7 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '1.6';
+export const APP_VERSION = '1.7';
 export const APP_DATE = '04.12.2026';
 const DEFAULTS = { mitarbeiter: '', kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
@@ -127,12 +127,11 @@ function renderList() {
     const rcs = receiptsOf(t.id); const check = rcs.filter((r) => r.status === 'check' || r.status === 'processing').length;
     const weeks = C.weeksOfTrip(t, rcs); const done = weeks.filter((w) => t.exported?.[w]).length;
     html += `<button class="card trip" data-id="${t.id}">
-      <div class="row1"><span class="name">${h(t.name || 'Ohne Namen')}</span><span class="sum" ${tripSaldo(t) > 0 ? 'style="color:var(--warn)"' : ''}>${C.fmtEur(Math.abs(tripSaldo(t)))}</span></div>
+      <div class="row1"><span class="name">${h(t.name || 'Ohne Namen')}</span><span class="sum" ${tripSaldo(t) > 0 ? 'style="color:#e00000"' : ''}>${tripSaldo(t) > 0 ? '-' : ''}${C.fmtEur(Math.abs(tripSaldo(t)))}</span></div>
       <div class="meta"><span>${h(dateRange(t))}</span>${t.nach && t.nach !== t.name ? `<span>→ ${h(t.nach)}</span>` : ''}
         ${weeks.map((w) => `<span class="chip ${t.exported?.[w] ? 'ok' : 'grey'}">KW ${C.isoWeek(w)}${t.exported?.[w] ? ' ✓' : ''}</span>`).join('')}
         ${rcs.length ? `<span class="chip">${rcs.length} Beleg${rcs.length > 1 ? 'e' : ''}</span>` : ''}
         ${check ? `<span class="chip warn">${check} prüfen</span>` : ''}
-        ${tripSaldo(t) > 0 ? '<span class="chip warn">an Firma zu zahlen</span>' : ''}
         ${done && done === weeks.length ? '' : ''}</div></button>`;
   }
   html += `<div class="fab-bar"><button class="btn big" id="fabBeleg">📷 Beleg</button><button class="btn big primary" id="fabTrip">＋ Reise</button></div>`;

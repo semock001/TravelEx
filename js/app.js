@@ -13,6 +13,8 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
+export const APP_VERSION = '1.6';
+export const APP_DATE = '04.12.2026';
 const DEFAULTS = { mitarbeiter: '', kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
 
@@ -543,11 +545,20 @@ async function renderSettings() {
     <div class="btn-row"><button class="btn" id="bkExp">Sichern (Datei)</button><button class="btn" id="bkImp">Wiederherstellen</button></div></div>
   <div class="card"><h2>Pauschalen</h2>
     <table class="sumtbl"><tr><td><b>Land</b></td><td><b>An/Ab · 24 h · Übern.</b></td></tr>${Object.entries(C.LAENDER).map(([l, r]) => `<tr><td>${h(l)}</td><td>${r.b} € · ${r.c} € · ${r.u} €</td></tr>`).join('')}</table>
-    <p class="hint">Gelesen aus der Excel-Vorlage (Blätter „Daten“/„Pauschalen“) – neue Länder/Orte kommen mit einer aktualisierten Vorlage automatisch dazu. Abzüge: Frühstück 20 %, Mittag/Abend je 40 % des gesetzlichen 24-h-Satzes (D: 5,60 € / 11,20 €).</p></div>`);
+    <p class="hint">Gelesen aus der Excel-Vorlage (Blätter „Daten“/„Pauschalen“) – neue Länder/Orte kommen mit einer aktualisierten Vorlage automatisch dazu. Abzüge: Frühstück 20 %, Mittag/Abend je 40 % des gesetzlichen 24-h-Satzes (D: 5,60 € / 11,20 €).</p></div>
+  <div class="card"><h2>Version</h2>
+    <p style="margin:0 0 10px"><b>Version ${APP_VERSION}</b> · Stand ${APP_DATE}</p>
+    <div class="btn-row"><button class="btn small" id="chkUpd">Nach Update suchen</button></div></div>`);
   v.addEventListener('input', (e) => { const k = e.target.dataset.s; if (!k) return; st[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.dataset.num !== undefined ? parseNum(e.target.value) : e.target.value; saveSettings(); });
   $('#tplLoad').onclick = () => { $('#fileTemplate').value = ''; $('#fileTemplate').click(); };
   if ($('#tplReset')) $('#tplReset').onclick = async () => { await db.del('kv', 'template'); await loadRates(); renderSettings(); };
   $('#bkExp').onclick = backupExport;
+  $('#chkUpd').onclick = async () => {
+    const reg = await navigator.serviceWorker?.getRegistration?.();
+    if (!reg) { location.reload(); return; }
+    await reg.update();
+    if (reg.installing || reg.waiting) toast('Update gefunden – App lädt neu …'); else toast('Du hast die aktuelle Version');
+  };
   $('#bkImp').onclick = () => { $('#fileImport').value = ''; $('#fileImport').click(); };
 }
 $('#fileTemplate').addEventListener('change', async (e) => {

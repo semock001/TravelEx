@@ -186,7 +186,8 @@ function renderTrip(t) {
   <div class="card">
     <h2>Reise</h2>
     <label class="f"><span>Name / Vorgang</span><input type="text" data-k="name" value="${h(t.name)}" list="dlNames" autocomplete="off"></label>
-    <label class="f"><span>nach (Ort)</span><input type="text" data-k="nach" value="${h(t.nach)}" list="dlNach" autocomplete="off"></label>
+    <div class="ortland"><label class="f"><span>nach (Ort)</span><input type="text" data-k="nach" value="${h(t.nach)}" list="dlNach" autocomplete="off"></label>
+    <label class="f"><span>Land</span><select data-k="land">${laender}</select></label></div>
     <div class="lbl">von</div><div class="dt" style="margin-bottom:12px"><input type="date" data-k="von" value="${t.von}"><input type="time" data-k="vonZeit" value="${t.vonZeit || ''}"></div>
     <div class="lbl">bis</div><div class="dt" style="margin-bottom:12px"><input type="date" data-k="bis" value="${t.bis}"><input type="time" data-k="bisZeit" value="${t.bisZeit || ''}"></div>
     <div id="secNight">
@@ -197,7 +198,7 @@ function renderTrip(t) {
       <label class="check"><input type="checkbox" data-k="fruehstueck" ${t.fruehstueck ? 'checked' : ''}> Frühstücksabzug</label>
     </div>
     <label class="f" style="margin-top:8px"><span>Fahrzeug (Kennzeichen, optional)</span><input type="text" data-k="kennzeichen" value="${h(t.kennzeichen)}" list="dlKz" placeholder="z. B. HI AK 640" autocomplete="off"></label>
-    <details class="more" ${t.mahlzeiten?.length || t.vorschussBank || t.vorschussKasse || t.privatKm || t.land !== 'D' || t.reisetage === false ? 'open' : ''}>
+    <details class="more" ${t.mahlzeiten?.length || t.vorschussBank || t.vorschussKasse || t.privatKm || t.reisetage === false ? 'open' : ''}>
       <summary>Mahlzeiten, Vorschuss & mehr</summary>
       <div class="inner">
         <div class="lbl">Bezahlte / gestellte Mahlzeiten (Abzug)</div>
@@ -208,7 +209,6 @@ function renderTrip(t) {
         <label class="f" id="fVW"><span>Vorschuss abrechnen in</span><select data-k="vorschussWoche" id="selVW"></select></label>
         <div class="grid2"><label class="f"><span>Privat-PKW Kennzeichen</span><input type="text" data-k="privatKennzeichen" value="${h(t.privatKennzeichen)}"></label>
         <label class="f"><span>Privat-PKW km</span><input type="text" inputmode="numeric" data-k="privatKm" data-num value="${h(numStr(t.privatKm))}"></label></div>
-        <label class="f"><span>Land</span><select data-k="land">${laender}</select></label>
         <label class="check"><input type="checkbox" data-k="reisetage" ${t.reisetage !== false ? 'checked' : ''}> Reisetage / Spesen abrechnen (aus = nur Belege)</label>
       </div>
     </details>

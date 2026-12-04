@@ -16,6 +16,13 @@ export const LAENDER = {
   'Österreich':   { b: 33, c: 50, u: 117, g24: 50 },
 };
 
+// Werte aus der geladenen Excel-Vorlage übernehmen (überschreibt die Standardtabelle)
+export function setLaender(tab) {
+  if (!tab) return;
+  for (const k of Object.keys(LAENDER)) delete LAENDER[k];
+  Object.assign(LAENDER, tab);
+}
+
 export const KATEGORIEN = {
   tanken:             { label: 'Tanken',              short: 'Tanken' },
   material_baustelle: { label: 'Material – Baustelle', short: 'Mat. Baustelle' },

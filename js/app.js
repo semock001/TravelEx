@@ -1,7 +1,7 @@
 import { db, uid, requestPersist } from './db.js';
 import * as C from './calc.js';
 import { prepareFile, recognize, parseReceipt, renderPdfPagesAsJpeg } from './ocr.js';
-import { buildXlsx } from './excel.js';
+import { buildXlsx, readRates } from './excel.js';
 import { buildPdf } from './pdf.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -103,7 +103,7 @@ function render() {
 }
 
 // ---------------- Liste ----------------
-function tripTotal(t) { return C.r2(C.computeTrip(t, receiptsOf(t.id), S.settings).reduce((s, w) => s + w.totals.gesamt, 0)); }
+function tripSaldo(t) { return C.r2(C.computeTrip(t, receiptsOf(t.id), S.settings).reduce((s, w) => s + w.totals.saldo, 0)); }
 function dateRange(t) {
   if (!t.von) return '';
   if (t.bis && t.bis !== t.von) return `${wdOf(t.von)} ${C.fmtDate(t.von, t.von.slice(0, 4) !== t.bis.slice(0, 4))} – ${wdOf(t.bis)} ${C.fmtDate(t.bis)}`;
@@ -125,11 +125,12 @@ function renderList() {
     const rcs = receiptsOf(t.id); const check = rcs.filter((r) => r.status === 'check' || r.status === 'processing').length;
     const weeks = C.weeksOfTrip(t, rcs); const done = weeks.filter((w) => t.exported?.[w]).length;
     html += `<button class="card trip" data-id="${t.id}">
-      <div class="row1"><span class="name">${h(t.name || 'Ohne Namen')}</span><span class="sum">${C.fmtEur(tripTotal(t))}</span></div>
+      <div class="row1"><span class="name">${h(t.name || 'Ohne Namen')}</span><span class="sum" ${tripSaldo(t) > 0 ? 'style="color:var(--warn)"' : ''}>${C.fmtEur(Math.abs(tripSaldo(t)))}</span></div>
       <div class="meta"><span>${h(dateRange(t))}</span>${t.nach && t.nach !== t.name ? `<span>→ ${h(t.nach)}</span>` : ''}
         ${weeks.map((w) => `<span class="chip ${t.exported?.[w] ? 'ok' : 'grey'}">KW ${C.isoWeek(w)}${t.exported?.[w] ? ' ✓' : ''}</span>`).join('')}
         ${rcs.length ? `<span class="chip">${rcs.length} Beleg${rcs.length > 1 ? 'e' : ''}</span>` : ''}
         ${check ? `<span class="chip warn">${check} prüfen</span>` : ''}
+        ${tripSaldo(t) > 0 ? '<span class="chip warn">an Firma zu zahlen</span>' : ''}
         ${done && done === weeks.length ? '' : ''}</div></button>`;
   }
   html += `<div class="fab-bar"><button class="btn big" id="fabBeleg">📷 Beleg</button><button class="btn big primary" id="fabTrip">＋ Reise</button></div>`;
@@ -535,16 +536,16 @@ async function renderSettings() {
     <div class="btn-row"><button class="btn" id="bkExp">Sichern (Datei)</button><button class="btn" id="bkImp">Wiederherstellen</button></div></div>
   <div class="card"><h2>Pauschalen</h2>
     <table class="sumtbl"><tr><td><b>Land</b></td><td><b>An/Ab · 24 h · Übern.</b></td></tr>${Object.entries(C.LAENDER).map(([l, r]) => `<tr><td>${h(l)}</td><td>${r.b} € · ${r.c} € · ${r.u} €</td></tr>`).join('')}</table>
-    <p class="hint">Abzüge: Frühstück 20 %, Mittag/Abend je 40 % des gesetzlichen 24-h-Satzes (D: 5,60 € / 11,20 €).</p></div>`);
+    <p class="hint">Gelesen aus der Excel-Vorlage (Blätter „Daten“/„Pauschalen“) – neue Länder/Orte kommen mit einer aktualisierten Vorlage automatisch dazu. Abzüge: Frühstück 20 %, Mittag/Abend je 40 % des gesetzlichen 24-h-Satzes (D: 5,60 € / 11,20 €).</p></div>`);
   v.addEventListener('input', (e) => { const k = e.target.dataset.s; if (!k) return; st[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.dataset.num !== undefined ? parseNum(e.target.value) : e.target.value; saveSettings(); });
   $('#tplLoad').onclick = () => { $('#fileTemplate').value = ''; $('#fileTemplate').click(); };
-  if ($('#tplReset')) $('#tplReset').onclick = async () => { await db.del('kv', 'template'); renderSettings(); };
+  if ($('#tplReset')) $('#tplReset').onclick = async () => { await db.del('kv', 'template'); await loadRates(); renderSettings(); };
   $('#bkExp').onclick = backupExport;
   $('#bkImp').onclick = () => { $('#fileImport').value = ''; $('#fileImport').click(); };
 }
 $('#fileTemplate').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  try { const buf = await f.arrayBuffer(); const z = await JSZip.loadAsync(buf); if (!z.file('xl/worksheets/sheet1.xml')) throw new Error('Unbekanntes Format'); await db.put('kv', buf, 'template'); toast('Vorlage gespeichert'); renderSettings(); } catch (err) { toast('Vorlage ungültig: ' + err.message); }
+  try { const buf = await f.arrayBuffer(); const z = await JSZip.loadAsync(buf); if (!z.file('xl/worksheets/sheet1.xml')) throw new Error('Unbekanntes Format'); await db.put('kv', buf, 'template'); await loadRates(); toast(`Vorlage gespeichert – ${Object.keys(C.LAENDER).length} Länder/Orte`); renderSettings(); } catch (err) { toast('Vorlage ungültig: ' + err.message); }
 });
 
 const blobToB64 = (b) => new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); });
@@ -568,8 +569,12 @@ $('#fileImport').addEventListener('change', async (e) => {
 });
 
 // ---------------- Start ----------------
+async function loadRates() {
+  try { C.setLaender(await readRates(await getTemplate())); } catch (e) { console.warn('Pauschalen aus Vorlage nicht lesbar', e); }
+}
 (async () => {
   await load();
+  await loadRates();
   // hängengebliebene Erkennungen (App während Erkennung geschlossen)
   for (const r of S.receipts) if (r.status === 'processing') { r.status = 'check'; await db.put('receipts', r); }
   render();

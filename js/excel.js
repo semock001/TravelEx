@@ -105,3 +105,37 @@ export async function buildXlsx(templateBuf, sheet) {
   }
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
+
+// Länder und Pauschalen direkt aus der Vorlage lesen (Blätter "Daten" und "Pauschalen")
+export async function readRates(templateBuf) {
+  const zip = await JSZip.loadAsync(templateBuf);
+  const wb = await zip.file('xl/workbook.xml').async('string');
+  const rels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
+  const ssF = zip.file('xl/sharedStrings.xml');
+  const ss = ssF ? [...(await ssF.async('string')).matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => [...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join('')) : [];
+  const unesc = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  async function sheet(name) {
+    const m = wb.match(new RegExp(`<sheet [^>]*name="${name}"[^>]*r:id="([^"]+)"`)); if (!m) return null;
+    const t = rels.match(new RegExp(`Id="${m[1]}"[^>]*Target="([^"]+)"`)) || rels.match(new RegExp(`Target="([^"]+)"[^>]*Id="${m[1]}"`));
+    const f = zip.file('xl/' + t[1].replace(/^\/?xl\//, '')); if (!f) return null;
+    const xml = await f.async('string'); const rows = {};
+    for (const c of xml.matchAll(/<c r="([A-Z]+)(\d+)"((?:\s+[\w:]+="[^"]*")*)\s*(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const [, col, row, attrs, inner = ''] = c; const v = inner.match(/<v>([\s\S]*?)<\/v>/)?.[1] ?? inner.match(/<t[^>]*>([\s\S]*?)<\/t>/)?.[1];
+      if (v === undefined) continue;
+      const val = /t="s"/.test(attrs) ? ss[+v] : /t="(str|inlineStr)"/.test(attrs) ? v : Number(v);
+      (rows[row] = rows[row] || {})[col] = typeof val === 'string' ? unesc(val).trim() : val;
+    }
+    return rows;
+  }
+  const daten = await sheet('Daten'); const pausch = await sheet('Pauschalen');
+  if (!daten) return null;
+  const g24 = {}; const order = [];
+  if (pausch) for (const r of Object.values(pausch)) if (typeof r.A === 'string' && typeof r.C === 'number') { g24[r.A] = r.C; order.push(r.A); }
+  const out = {};
+  const all = {};
+  for (const r of Object.values(daten)) if (typeof r.A === 'string' && typeof r.B === 'number') all[r.A] = { b: r.B, c: Number(r.C) || 0, u: Number(r.D) || 0 };
+  // Reihenfolge wie Auswahlliste der Vorlage (Pauschalen), danach weitere Einträge aus Daten
+  const names = [...order.filter((n) => all[n]), ...Object.keys(all).filter((n) => !order.includes(n) && !/-(gesetzl|pausch)$/.test(n))];
+  for (const n of names) out[n] = { ...all[n], g24: g24[n] ?? all[`${n}-gesetzl`]?.c ?? all[n].c };
+  return Object.keys(out).length ? out : null;
+}

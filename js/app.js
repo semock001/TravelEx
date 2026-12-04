@@ -13,9 +13,9 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '1.9';
+export const APP_VERSION = '2.0';
 export const APP_DATE = '04.12.2026';
-const DEFAULTS = { mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
+const DEFAULTS = { theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
 
 // ---------------- Daten ----------------
@@ -127,7 +127,7 @@ function dateRange(von, bis) {
   if (bis && bis !== von) return `${wdOf(von)} ${C.fmtDate(von, von.slice(0, 4) !== bis.slice(0, 4))} – ${wdOf(bis)} ${C.fmtDate(bis)}`;
   return `${wdOf(von)} ${C.fmtDate(von)}`;
 }
-const saldoHtml = (v) => `<span class="sum" ${v > 0 ? 'style="color:#e00000"' : ''}>${v > 0 ? '-' : ''}${C.fmtEur(Math.abs(v))}</span>`;
+const saldoHtml = (v) => `<span class="sum ${v > 0 ? 'neg' : ''}">${v > 0 ? '-' : ''}${C.fmtEur(Math.abs(v))}</span>`;
 
 function renderList() {
   setHeader('Reisekosten', false);
@@ -150,11 +150,11 @@ function renderList() {
         ${rcs.length ? `<span class="chip">${rcs.length} Beleg${rcs.length > 1 ? 'e' : ''}</span>` : ''}
         ${check ? `<span class="chip warn">${check} prüfen</span>` : ''}`;
     if (legs.length === 1) {
-      html += `<button class="card trip" data-id="${t.id}">
+      html += `<button class="card trip ${t.mitarbeiterId ? 'colleague' : ''}" data-id="${t.id}">
       <div class="row1"><span class="name">${h(t.name || 'Ohne Namen')}</span>${saldoHtml(tripSaldo(t))}</div>
       <div class="meta"><span>${h(dateRange(t.von, t.bis))}</span>${t.nach && t.nach !== t.name ? `<span>→ ${h(t.nach)}</span>` : ''}${chips}</div></button>`;
     } else {
-      html += `<div class="card group">
+      html += `<div class="card group ${t.mitarbeiterId ? 'colleague' : ''}">
       <div class="row1"><span class="name">${h(t.name || 'Ohne Namen')} <span class="chip grey">${legs.length} Abschnitte</span></span>${saldoHtml(groupSaldo(legs))}</div>
       <div class="meta"><span>${h(dateRange(t.von, last.bis))}</span>${chips}</div>
       <div class="legs">${legs.map((l) => `<button class="leg" data-id="${l.id}"><span>→ ${h(l.nach || l.name)} <small>${h(l.land)}</small></span><span class="ld">${h(dateRange(l.von, l.bis))}</span>${saldoHtml(tripSaldo(l))}</button>`).join('')}</div>
@@ -261,6 +261,7 @@ function renderTrip(t) {
       <button class="btn small" id="addLeg">＋ Zwischenstopp / Abschnitt</button>
       <button class="btn small" id="joinLeg">⛓ Mit Reise verbinden</button>
       <button class="btn small" id="splitLeg" ${ctxOf(t).multi ? '' : 'hidden'}>Aus Vorgang lösen</button>
+      <button class="btn small" id="copyG">⧉ Für Kollegen kopieren</button>
       <button class="btn small" id="shareG">↗ Weitergeben</button>
     </div>
   </div>
@@ -353,6 +354,7 @@ function renderTrip(t) {
     toast('Abschnitt gelöst'); render();
   };
   $('#shareG').onclick = () => shareGroup(gid(t));
+  $('#copyG').onclick = () => copyGroupDialog(gid(t));
   $('#gPdf').onclick = () => exportPdf(groupSel(gid(t)), true);
   $('#gXl').onclick = () => exportExcel(groupSel(gid(t)));
   $('#addMeal').onclick = () => {
@@ -395,9 +397,9 @@ function renderWeeks(t) {
   const blocks = legs.map((l) => ({ l, sheets: sheetsOfTrip(l) })).filter((b) => b.sheets.length);
   if (!blocks.length) { el.innerHTML = '<div class="empty">Bitte Datum eintragen.</div>'; return; }
   const total = C.r2(blocks.reduce((s, b) => s + b.sheets.reduce((x, w) => x + w.totals.saldo, 0), 0));
-  $('#gTotal').innerHTML = multi ? `<span style="text-transform:none;letter-spacing:0;font-size:.95rem;${total > 0 ? 'color:#e00000' : 'color:var(--ink)'}">Vorgang ${total > 0 ? '-' : ''}${C.fmtEur(Math.abs(total))}</span>` : '';
+  $('#gTotal').innerHTML = multi ? `<span style="text-transform:none;letter-spacing:0;font-size:.95rem;${total > 0 ? 'color:var(--red)' : 'color:var(--ink)'}">Vorgang ${total > 0 ? '-' : ''}${C.fmtEur(Math.abs(total))}</span>` : '';
   $('#gExp').hidden = !multi && blocks[0].sheets.length < 2;
-  el.innerHTML = blocks.map(({ l, sheets }) => `${multi ? `<div class="lbl" style="margin:4px 0 6px;${l === t ? 'color:var(--accent)' : ''}">→ ${h(l.nach || l.name)} · ${h(l.land)}</div>` : ''}` + sheets.map((s) => {
+  el.innerHTML = blocks.map(({ l, sheets }) => `${multi ? `<div class="lbl" style="margin:4px 0 6px;${l === t ? 'color:var(--accent-ink)' : ''}">→ ${h(l.nach || l.name)} · ${h(l.land)}</div>` : ''}` + sheets.map((s) => {
     const tt = s.totals;
     const rows = [['Spesen', tt.spesen], ['Verpflegungsabzug', -tt.abzug], ['Belege', tt.belege], ['Hotel', tt.hotel], ['Fahrzeug', tt.fahrzeug], ['Km-Pauschale', tt.kmp], ['Vorschuss', -tt.vorschuss]].filter((r) => r[1]);
     return `<div style="margin-bottom:14px">
@@ -606,11 +608,11 @@ function renderExport(onlyG) {
   if (!groups.length) { freshView('<div class="card empty">Noch keine Reisen vorhanden.</div>'); return; }
   const v = freshView(`<div class="card">
     <h2>Wochen auswählen <span class="spacer"></span><button class="btn small ghost" id="selOpen">Offene</button><button class="btn small ghost" id="selAll">Alle</button><button class="btn small ghost" id="selNone">Keine</button></h2>
-    ${groups.map((g) => { const t = g.legs[0]; const G = gid(t); const multi = g.legs.length > 1; const pl = personLabel(t); return `<div class="xg" data-g="${G}">
+    ${groups.map((g) => { const t = g.legs[0]; const G = gid(t); const multi = g.legs.length > 1; const pl = personLabel(t); return `<div class="xg ${t.mitarbeiterId ? 'colleague' : ''}" data-g="${G}">
       <label class="check xgh"><input type="checkbox" data-gall="${G}"><b>${h(t.name)}</b>&nbsp;${!multi && t.nach && t.nach !== t.name ? '→ ' + h(t.nach) : ''}${multi ? `<span class="chip grey">${g.legs.length} Abschnitte</span>` : ''}${pl ? `<span class="chip">👤 ${h(pl)}</span>` : ''}</label>
       ${g.rows.map(({ l, s }) => `<label class="wk"><input type="checkbox" data-t="${l.id}" data-m="${s.monday}" data-gg="${G}" ${(onlyG ? G === onlyG : !l.exported?.[s.monday]) ? 'checked' : ''}>
         <div class="info"><b>KW ${s.kw}</b> · ${C.fmtDate(s.monday, false)}–${C.fmtDate(C.addDays(s.monday, 6), false)}${multi ? ` · → ${h(l.nach || '')} <small style="display:inline">(${h(l.land)})</small>` : ''} ${l.exported?.[s.monday] ? `<span class="chip ok">abgegeben ${C.fmtDate(l.exported[s.monday], false)}</span>` : ''}
-        <small>${s.receipts.length} Beleg(e) · ${h(s.totals.saldoText)}</small></div><b ${s.totals.saldo > 0 ? 'style="color:#e00000"' : ''}>${s.totals.saldo > 0 ? '-' : ''}${C.fmtEur(Math.abs(s.totals.saldo))}</b></label>`).join('')}</div>`; }).join('')}
+        <small>${s.receipts.length} Beleg(e) · ${h(s.totals.saldoText)}</small></div><b class="${s.totals.saldo > 0 ? 'neg' : ''}">${s.totals.saldo > 0 ? '-' : ''}${C.fmtEur(Math.abs(s.totals.saldo))}</b></label>`).join('')}</div>`; }).join('')}
   </div>
   <div class="card"><label class="check"><input type="checkbox" id="withRc" checked> Quittungen / Belege anhängen</label>
     <div class="hint" id="selInfo"></div>
@@ -645,6 +647,8 @@ async function renderSettings() {
     <label class="f"><span>€ / km Privat-PKW</span><input type="text" inputmode="decimal" data-s="kmRate" data-num value="${h(numStr(st.kmRate))}"></label></div>
     <label class="check"><input type="checkbox" data-s="ocr" ${st.ocr ? 'checked' : ''}> Belege automatisch erkennen (Texterkennung)</label>
   </div>
+  <div class="card"><h2>Design</h2>
+    <div class="seg" id="themeSeg">${[['system', 'System'], ['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => `<button type="button" data-th="${v}" class="${(st.theme || 'system') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
   <div class="card"><h2>Kollegen <span class="spacer"></span><button class="btn small ghost" id="kAdd">＋ Kollege</button></h2>
     <p class="hint">Für Kollegen angelegte Reisen werden mit deren Name und Kürzel abgerechnet. Vorgänge lassen sich über „↗ Weitergeben“ als Datei an den Kollegen schicken.</p>
     <div id="kList"></div></div>
@@ -696,6 +700,7 @@ async function renderSettings() {
     });
   };
   $('#kAdd').onclick = () => editK(null);
+  $$('#themeSeg button').forEach((b) => (b.onclick = () => { st.theme = b.dataset.th; saveSettings(); applyTheme(); $$('#themeSeg button').forEach((x) => x.classList.toggle('on', x === b)); }));
   renderK();
   $('#chkUpd').onclick = async () => {
     const reg = await navigator.serviceWorker?.getRegistration?.();
@@ -723,6 +728,37 @@ function exportJson(obj, name, share = false) {
 }
 async function backupExport() {
   exportJson({ type: 'backup', settings: S.settings, trips: S.trips, receipts: await packReceipts(S.receipts) }, `reisekosten_sicherung_${today()}.json`);
+}
+// Vorgang für einen Kollegen (oder mich) kopieren – gleiche Reise, eigene Abrechnung
+function copyGroupDialog(g) {
+  const legs = legsOf(g); const cur = legs[0].mitarbeiterId || '';
+  const opts = [{ id: '', name: `Mich (${S.settings.mitarbeiter || 'eigene Daten'})` }, ...kollegen()].filter((k) => k.id !== cur);
+  if (opts.length < 1 || !kollegen().length) { toast('Bitte zuerst unter Einstellungen Kollegen anlegen'); return; }
+  const n = legsOf(g).flatMap((l) => receiptsOf(l.id)).length;
+  dialog(`<h3>Vorgang „${h(legs[0].name)}“ kopieren</h3>
+    <p class="hint">Reisedaten, Hotel, Land und Mahlzeiten werden übernommen. Mehrere Kollegen möglich.</p>
+    <div style="max-height:40vh;overflow:auto;margin-bottom:10px">${opts.map((k) => `<label class="check"><input type="checkbox" data-cp="${k.id}"> ${h(k.name)}</label>`).join('')}</div>
+    <label class="check"><input type="checkbox" id="cpKz" checked> Kennzeichen des Kollegen verwenden</label>
+    ${n ? `<label class="check"><input type="checkbox" id="cpRc"> ${n} Beleg(e) mitkopieren</label>` : ''}
+    <div class="btn-row end" style="margin-top:10px"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" id="cpOk">Kopieren</button></div>`, () => {
+    $('#cpOk').onclick = async (e) => {
+      e.preventDefault();
+      const targets = $$('[data-cp]:checked').map((c) => c.dataset.cp);
+      if (!targets.length) { toast('Bitte mindestens eine Person wählen'); return; }
+      const withRc = $('#cpRc')?.checked; const useKz = $('#cpKz').checked;
+      for (const pid of targets) {
+        const p = kollegen().find((k) => k.id === pid);
+        const ng = legs.length > 1 ? uid() : undefined;
+        for (const l of legs) {
+          const nl = newTrip({ ...JSON.parse(JSON.stringify(l)), id: uid(), created: Date.now(), groupId: ng, mitarbeiterId: pid || undefined, exported: {}, vorschussBank: '', vorschussKasse: '', vorschussWoche: '', privatKm: '', privatKennzeichen: '' });
+          if (useKz) nl.kennzeichen = p ? (p.kennzeichen || '') : (S.settings.kennzeichen || '');
+          S.trips.push(nl); await db.put('trips', nl);
+          if (withRc) for (const rc of receiptsOf(l.id)) await saveReceipt({ ...rc, id: uid(), tripId: nl.id, created: Date.now() });
+        }
+      }
+      closeDialog(); toast(`Für ${targets.length} Person(en) kopiert`); go('#/');
+    };
+  });
 }
 async function shareGroup(g) {
   const legs = legsOf(g); const t = legs[0]; const p = personOf(t);
@@ -778,12 +814,24 @@ $('#fileImport').addEventListener('change', async (e) => {
   } catch (err) { console.error(err); toast('Import fehlgeschlagen: ' + err.message); }
 });
 
+// ---------------- Design ----------------
+const mqDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const t = S.settings.theme || 'system';
+  try { localStorage.setItem('rk-theme', t); } catch { /* */ }
+  const dark = t === 'dark' || (t === 'system' && mqDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0f4655' : '#0f5c6e');
+}
+mqDark.addEventListener?.('change', applyTheme);
+
 // ---------------- Start ----------------
 async function loadRates() {
   try { C.setLaender(await readRates(await getTemplate())); } catch (e) { console.warn('Pauschalen aus Vorlage nicht lesbar', e); }
 }
 (async () => {
   await load();
+  applyTheme();
   await loadRates();
   // hängengebliebene Erkennungen (App während Erkennung geschlossen)
   for (const r of S.receipts) if (r.status === 'processing') { r.status = 'check'; await db.put('receipts', r); }

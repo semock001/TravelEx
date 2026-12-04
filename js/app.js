@@ -14,7 +14,7 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '2.3';
+export const APP_VERSION = '2.4';
 export const APP_DATE = '04.12.2026';
 const DEFAULTS = { cloud: { provider: 'none' }, gClientId: '', dbxKey: '', lastBackup: null, autoBackup: true, theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };

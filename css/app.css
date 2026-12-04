@@ -153,3 +153,8 @@ html[data-theme="dark"] .preview, html[data-theme="dark"] .rc .th img { filter: 
 .sumtbl.stat td:first-child { text-align: left; padding-left: 0; }
 .sumtbl.stat tr:first-child td { color: var(--muted); font-size: .8rem; font-weight: 600; }
 .banner.ok-b { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: var(--accent-2); color: var(--accent-ink); cursor: default; }
+.icon-sm { background: none; border: 0; color: var(--accent-ink); font-size: 1.1rem; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; flex: none; }
+.icon-sm:active { background: var(--accent-2); }
+.ptab td:last-child { width: 40px; text-align: right; }
+.ptab td:nth-child(2) { white-space: nowrap; }
+label.check.bm { min-height: 40px; border-bottom: 1px solid var(--line); }

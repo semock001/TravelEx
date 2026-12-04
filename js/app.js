@@ -14,9 +14,9 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '2.5';
+export const APP_VERSION = '2.6';
 export const APP_DATE = '04.12.2026';
-const DEFAULTS = { cloud: { provider: 'none' }, gClientId: '', dbxKey: '', lastBackup: null, autoBackup: true, theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
+const DEFAULTS = { pauschalenExtra: [], pauschalenHidden: [], cloud: { provider: 'none' }, gClientId: '', dbxKey: '', lastBackup: null, autoBackup: true, theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
 
 // ---------------- Daten ----------------
@@ -694,7 +694,7 @@ async function exportExcel(sel) {
     const files = [];
     for (const s of sheets) {
       let base = C.sheetFileBase(s, settingsFor(tripById(s.tripId))); used[base] = (used[base] || 0) + 1; if (used[base] > 1) base += '_' + used[base];
-      files.push({ name: base + '.xlsx', bytes: await buildXlsx(tpl, s) });
+      files.push({ name: base + '.xlsx', bytes: await buildXlsx(tpl, s, C.LAENDER[s.land]) });
     }
     const XT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     if (files.length === 1) return resultDialog(files[0].bytes, files[0].name, XT);
@@ -875,9 +875,10 @@ async function renderSettings() {
       <label class="f" style="margin-top:8px"><span>Google OAuth Client-ID</span><input type="text" id="gCid" value="${h(st.gClientId)}" placeholder="xxxx.apps.googleusercontent.com"></label>
       <label class="f"><span>Dropbox App-Key</span><input type="text" id="dKey" value="${h(st.dbxKey)}" placeholder="App-Key"></label>
       <p class="hint">Bleiben auf diesem Gerät und gehen nicht in Sicherungen.</p></details></div>
-  <div class="card"><h2>Pauschalen</h2>
-    <table class="sumtbl"><tr><td><b>Land</b></td><td><b>An/Ab · 24 h · Übern.</b></td></tr>${Object.entries(C.LAENDER).map(([l, r]) => `<tr><td>${h(l)}</td><td>${r.b} € · ${r.c} € · ${r.u} €</td></tr>`).join('')}</table>
-    <p class="hint">Gelesen aus der Excel-Vorlage (Blätter „Daten“/„Pauschalen“) – neue Länder/Orte kommen mit einer aktualisierten Vorlage automatisch dazu. Abzüge: Frühstück 20 %, Mittag/Abend je 40 % des gesetzlichen 24-h-Satzes (D: 5,60 € / 11,20 €).</p></div>
+  <div class="card"><h2>Pauschalen <span class="spacer"></span><button class="btn small ghost" id="pAdd">＋ Aus BMF-Tabelle</button></h2>
+    <table class="sumtbl ptab"><tr><td><b>Land / Ort</b></td><td><b>An/Ab · 24 h · Übern.</b></td><td></td></tr>${Object.entries(C.LAENDER).map(([l, r]) => `<tr><td>${h(l)}${r.src !== 'vorlage' ? ' <span class="chip grey">BMF</span>' : ''}</td><td>${r.b} € · ${r.c} € · ${r.u} €</td><td><button type="button" class="icon-sm" data-pe="${h(l)}" aria-label="Bearbeiten">✎</button></td></tr>`).join('')}</table>
+    ${(st.pauschalenHidden || []).length ? `<p class="hint">${st.pauschalenHidden.length} Eintrag/Einträge der Vorlage ausgeblendet · <a href="#" id="pShow" style="color:var(--accent-ink)">wieder einblenden</a></p>` : ''}
+    <p class="hint">Grundlage ist die Excel-Vorlage (Blätter „Daten“/„Pauschalen“). Weitere Länder/Orte lassen sich aus der amtlichen BMF-Tabelle übernehmen; sie werden beim Excel-Export automatisch in die Vorlage eingetragen. Abzüge: Frühstück 20 %, Mittag/Abend je 40 % des gesetzlichen 24-h-Satzes (D: 5,60 € / 11,20 €).</p></div>
   <div class="card"><h2>Version</h2>
     <p style="margin:0 0 10px"><b>Version ${APP_VERSION}</b> · Stand ${APP_DATE} · <a href="datenschutz.html" style="color:var(--accent-ink)">Datenschutz</a></p>
     <div class="btn-row"><button class="btn small" id="chkUpd">Nach Update suchen</button></div></div>`);
@@ -900,7 +901,7 @@ async function renderSettings() {
   $('#stExp').onclick = () => exportJson({ type: 'einstellungen', settings: Object.fromEntries(Object.entries(S.settings).filter(([k]) => !SECRET_KEYS.includes(k))) }, `reisekosten_einstellungen_${today()}.json`);
   $('#kExp').onclick = () => exportJson({ type: 'kollegen', kollegen: kollegen() }, `reisekosten_kollegen_${today()}.json`);
   const renderK = () => {
-    $('#kList').innerHTML = kollegen().length ? kollegen().map((k) => `<div class="wk" data-k="${k.id}" style="cursor:pointer"><div class="info"><b>${h(k.name)}</b><small>${h([k.kuerzel, k.kennzeichen].filter(Boolean).join(' · '))}</small></div><span style="color:var(--muted)">›</span></div>`).join('') : '<div class="hint">Noch keine Kollegen.</div>';
+    $('#kList').innerHTML = kollegen().length ? kollegen().map((k) => `<div class="wk" data-k="${k.id}" style="cursor:pointer"><div class="info"><b>${h(k.name)}</b><small>${h([k.kuerzel, k.kennzeichen].filter(Boolean).join(' · '))}</small></div><button type="button" class="icon-sm" aria-label="Bearbeiten">✎</button></div>`).join('') : '<div class="hint">Noch keine Kollegen.</div>';
     $$('[data-k]', $('#kList')).forEach((d) => (d.onclick = () => editK(kollegen().find((k) => k.id === d.dataset.k))));
   };
   const editK = (k) => {
@@ -927,6 +928,9 @@ async function renderSettings() {
     });
   };
   $('#kAdd').onclick = () => editK(null);
+  $('#pAdd').onclick = bmfImportDialog;
+  $$('[data-pe]').forEach((b) => (b.onclick = () => editPauschale(b.dataset.pe)));
+  if ($('#pShow')) $('#pShow').onclick = async (e) => { e.preventDefault(); st.pauschalenHidden = []; await saveSettings(); applyRates(); renderSettings(); };
   $$('#themeSeg button').forEach((b) => (b.onclick = () => { st.theme = b.dataset.th; saveSettings(); applyTheme(); $$('#themeSeg button').forEach((x) => x.classList.toggle('on', x === b)); }));
   renderK();
   $('#chkUpd').onclick = async () => {
@@ -1118,14 +1122,15 @@ $('#fileImport').addEventListener('change', async (e) => {
     if (data.app !== 'reisekosten') throw new Error('Keine Datei dieser App');
     const type = data.type || 'backup';
     if (type === 'kollegen') {
-      const n = mergeKollegen(data.kollegen); await saveSettings(); toast(`Kollegenliste übernommen (${n} neu)`);
+      const chosen = await pickKollegen(data.kollegen); if (!chosen) return;
+      const n = mergeKollegen(chosen); await saveSettings(); toast(`${chosen.length} Kollege(n) übernommen (${n} neu)`);
     } else if (type === 'einstellungen') {
-      const ks = data.settings?.kollegen || [];
-      if (!(await confirmDlg(`Einstellungen (Name „${data.settings?.mitarbeiter || '–'}“, Kürzel, Firma, Standards) und ${ks.length} Kollegen übernehmen?`, 'Übernehmen'))) return;
+      if (!(await confirmDlg(`Einstellungen (Name „${data.settings?.mitarbeiter || '–'}“, Kürzel, Firma, Standards, Pauschalen) übernehmen?`, 'Übernehmen'))) return;
+      const ks = (await pickKollegen(data.settings?.kollegen || [])) || [];
       const keep = kollegen();
       const dev = {}; DEVICE_KEYS.forEach((k) => { dev[k] = S.settings[k]; });
       S.settings = { ...DEFAULTS, ...S.settings, ...data.settings, ...dev, kollegen: keep };
-      mergeKollegen(ks); await saveSettings(); toast('Einstellungen übernommen');
+      mergeKollegen(ks); await saveSettings(); applyRates(); toast(`Einstellungen übernommen${ks.length ? `, ${ks.length} Kollege(n)` : ''}`);
     } else if (type === 'vorgang') {
       const p = data.person || {}; const t0 = data.trips?.[0];
       if (!(await confirmDlg(`Vorgang „${t0?.name || ''}“ (${data.trips.length} Abschnitt(e), ${data.receipts.length} Beleg(e)) für ${p.name || 'unbekannt'} übernehmen?`, 'Übernehmen'))) return;
@@ -1144,6 +1149,68 @@ $('#fileImport').addEventListener('change', async (e) => {
   } catch (err) { console.error(err); toast('Import fehlgeschlagen: ' + err.message); }
 });
 
+// ---------------- Pauschalen verwalten ----------------
+function editPauschale(name) {
+  const r = C.LAENDER[name]; if (!r) return;
+  const fromTpl = r.src === 'vorlage';
+  const used = S.trips.filter((t) => (t.land || 'D') === name).length;
+  dialog(`<h3>${h(name)}</h3>
+    <table class="sumtbl"><tr><td>Verpflegung 24 Std.</td><td>${r.c} €</td></tr><tr><td>An-/Abreisetag, ab 8 Std.</td><td>${r.b} €</td></tr><tr><td>Übernachtungspauschale</td><td>${r.u} €</td></tr><tr><td>Basis Verpflegungsabzug</td><td>${r.g24} €</td></tr></table>
+    <p class="hint">Quelle: ${fromTpl ? 'Excel-Vorlage' : h(r.src)} · Werte sind nicht änderbar.${used ? ` Wird von ${used} Reise(n) verwendet.` : ''}${fromTpl ? ' Löschen blendet den Eintrag in der App nur aus; die Vorlage bleibt unverändert.' : ''}</p>
+    <div class="btn-row" style="justify-content:space-between"><button type="button" class="btn danger small" id="peDel" ${name === 'D' ? 'disabled' : ''}>Löschen</button><button class="btn" type="button" data-close>Schließen</button></div>`, () => {
+    $('#peDel').onclick = async () => {
+      closeDialog();
+      if (used && !(await confirmDlg(`${name} wird von ${used} Reise(n) verwendet. Diese rechnen danach mit „D“. Trotzdem löschen?`, 'Löschen', true))) return;
+      if (fromTpl) S.settings.pauschalenHidden = [...new Set([...(S.settings.pauschalenHidden || []), name])];
+      else S.settings.pauschalenExtra = (S.settings.pauschalenExtra || []).filter((e) => e.kurz !== name);
+      await saveSettings(); applyRates(); renderSettings();
+    };
+  });
+}
+let BMF = null;
+async function bmfImportDialog() {
+  try { BMF = BMF || await (await fetch('data/bmf-2026.json')).json(); } catch { toast('BMF-Tabelle nicht ladbar'); return; }
+  const have = new Set(Object.keys(C.LAENDER));
+  const rows = (q) => BMF.eintraege.filter((e) => !q || (e.kurz + ' ' + e.land + ' ' + (e.ort || '') + ' ' + (e.suche || '')).toLowerCase().includes(q.toLowerCase()));
+  const sel = new Set();
+  dialog(`<h3>Pauschalen aus BMF-Tabelle ${BMF.jahr}</h3>
+    <p class="hint" style="margin-top:-6px">${h(BMF.quelle)}</p>
+    <input type="search" id="bmQ" placeholder="Land oder Stadt suchen, z. B. Boston, Paris, Kanada">
+    <div id="bmList" style="max-height:44vh;overflow:auto;margin:10px 0"></div>
+    <p class="hint">${h(BMF.hinweise[0])}</p>
+    <div class="btn-row end"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="bmOk">Übernehmen</button></div>`, () => {
+    const draw = () => {
+      $('#bmList').innerHTML = rows($('#bmQ').value).map((e) => { const has = have.has(e.kurz); return `<label class="check bm"><input type="checkbox" data-bm="${h(e.kurz)}" ${has || sel.has(e.kurz) ? 'checked' : ''} ${has ? 'disabled' : ''}><span style="flex:1">${h(e.kurz)}${has ? ' <span class="chip ok">vorhanden</span>' : ''}</span><small style="color:var(--muted);white-space:nowrap">${e.b}/${e.c}/${e.u} €</small></label>`; }).join('') || '<div class="hint">Kein Treffer.</div>';
+      $('#bmOk').textContent = sel.size ? `${sel.size} übernehmen` : 'Übernehmen';
+    };
+    $('#bmQ').oninput = draw;
+    $('#bmList').onchange = (ev) => { const k = ev.target.dataset.bm; if (!k) return; if (ev.target.checked) sel.add(k); else sel.delete(k); $('#bmOk').textContent = sel.size ? `${sel.size} übernehmen` : 'Übernehmen'; };
+    draw(); setTimeout(() => $('#bmQ').focus(), 50);
+    $('#bmOk').onclick = async () => {
+      if (!sel.size) { closeDialog(); return; }
+      const add = BMF.eintraege.filter((e) => sel.has(e.kurz)).map((e) => ({ kurz: e.kurz, b: e.b, c: e.c, u: e.u, quelle: `BMF ${BMF.jahr}` }));
+      S.settings.pauschalenExtra = [...(S.settings.pauschalenExtra || []).filter((x) => !sel.has(x.kurz)), ...add].sort((a, b) => a.kurz.localeCompare(b.kurz, 'de'));
+      await saveSettings(); applyRates(); closeDialog(); toast(`${add.length} Pauschale(n) übernommen`); renderSettings();
+    };
+  });
+}
+// Auswahl, welche Kollegen aus einer Datei übernommen werden
+function pickKollegen(list) {
+  const ks = (list || []).filter((k) => k?.name && k.name !== S.settings.mitarbeiter);
+  return new Promise((res) => {
+    if (!ks.length) return res([]);
+    const exists = (k) => kollegen().some((x) => x.name === k.name);
+    dialog(`<h3>Kollegen übernehmen (${ks.length})</h3>
+      <div class="btn-row" style="margin-bottom:6px"><button type="button" class="btn small ghost" id="pkAll">Alle</button><button type="button" class="btn small ghost" id="pkNone">Keine</button><button type="button" class="btn small ghost" id="pkNew">Nur neue</button></div>
+      <div style="max-height:46vh;overflow:auto">${ks.map((k, i) => `<label class="check"><input type="checkbox" data-pk="${i}" ${exists(k) ? '' : 'checked'}><span style="flex:1">${h(k.name)}${exists(k) ? ' <span class="chip grey">vorhanden</span>' : ''}</span><small style="color:var(--muted)">${h(k.kuerzel || '')}</small></label>`).join('')}</div>
+      <div class="btn-row end" style="margin-top:10px"><button class="btn" value="no">Abbrechen</button><button class="btn primary" value="yes">Übernehmen</button></div>`, () => {
+      const set = (f) => $$('[data-pk]').forEach((c, i) => (c.checked = f(ks[i])));
+      $('#pkAll').onclick = () => set(() => true); $('#pkNone').onclick = () => set(() => false); $('#pkNew').onclick = () => set((k) => !exists(k));
+    });
+    $('#dlg').addEventListener('close', () => res($('#dlg').returnValue === 'yes' ? $$('[data-pk]').filter((c) => c.checked).map((c) => ks[+c.dataset.pk]) : null), { once: true });
+  });
+}
+
 // ---------------- Design ----------------
 const mqDark = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
@@ -1156,8 +1223,18 @@ function applyTheme() {
 mqDark.addEventListener?.('change', applyTheme);
 
 // ---------------- Start ----------------
+// Pauschalen = Excel-Vorlage (ohne ausgeblendete) + aus der BMF-Tabelle übernommene Einträge
+let TPL_LANDS = {};
 async function loadRates() {
-  try { C.setLaender(await readRates(await getTemplate())); } catch (e) { console.warn('Pauschalen aus Vorlage nicht lesbar', e); }
+  try { TPL_LANDS = (await readRates(await getTemplate())) || {}; } catch (e) { console.warn('Pauschalen aus Vorlage nicht lesbar', e); TPL_LANDS = { ...C.LAENDER }; }
+  applyRates();
+}
+function applyRates() {
+  const hidden = new Set(S.settings.pauschalenHidden || []); const tab = {};
+  for (const [k, v] of Object.entries(TPL_LANDS)) if (!hidden.has(k)) tab[k] = { ...v, src: 'vorlage' };
+  for (const e of S.settings.pauschalenExtra || []) if (!tab[e.kurz] && !TPL_LANDS[e.kurz]) tab[e.kurz] = { b: e.b, c: e.c, u: e.u, g24: e.c, src: e.quelle || 'BMF' };
+  if (!Object.keys(tab).length) tab.D = { b: 21, c: 42, u: 20, g24: 28, src: 'vorlage' };
+  C.setLaender(tab);
 }
 (async () => {
   await load();

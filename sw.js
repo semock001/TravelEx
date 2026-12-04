@@ -1,7 +1,7 @@
 // Offline-Cache: App-Dateien sofort, Texterkennung beim ersten Gebrauch
-const VERSION = 'rk-v15';
+const VERSION = 'rk-v16';
 const APP = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/calc.js', 'js/db.js', 'js/excel.js', 'js/ocr.js', 'js/pdf.js', 'js/cloud.js', 'js/config.js',
-  'vendor/jszip.min.js', 'vendor/pdf-lib.min.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vorlage.xlsx',
+  'vendor/jszip.min.js', 'vendor/pdf-lib.min.js', 'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'vorlage.xlsx', 'data/bmf-2026.json',
   'manifest.webmanifest', 'datenschutz.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== 'rk-share').map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

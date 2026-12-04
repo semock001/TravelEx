@@ -42,8 +42,56 @@ const CLEAR = [
   'A49', 'E49',
 ];
 
-export async function buildXlsx(templateBuf, sheet) {
+// Land/Ort, das die Vorlage nicht kennt, in die Blätter „Daten“ und „Pauschalen“ der erzeugten Datei eintragen,
+// damit die SVERWEIS-Formeln rechnen (Originalvorlage bleibt unverändert)
+async function sheetPath(zip, name) {
+  const wb = await zip.file('xl/workbook.xml').async('string'); const rels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
+  const m = wb.match(new RegExp(`<sheet [^>]*name="${name}"[^>]*r:id="([^"]+)"`)); if (!m) return null;
+  const t = rels.match(new RegExp(`Id="${m[1]}"[^>]*Target="([^"]+)"`)) || rels.match(new RegExp(`Target="([^"]+)"[^>]*Id="${m[1]}"`));
+  return t ? 'xl/' + t[1].replace(/^\/?xl\//, '') : null;
+}
+function lastRow(xml) { let n = 0; for (const m of xml.matchAll(/<row r="(\d+)"/g)) n = Math.max(n, +m[1]); return n; }
+function hasLand(xml, ss, land) {
+  for (const m of xml.matchAll(/<c r="A\d+"((?:\s+[\w:]+="[^"]*")*)\s*>(?:<v>(\d+)<\/v>|<is><t[^>]*>([^<]*)<\/t><\/is>)<\/c>/g)) {
+    const v = /t="s"/.test(m[1]) ? ss[+m[2]] : m[3];
+    if (v !== undefined && v.trim() === land) return true;
+  }
+  return false;
+}
+function appendRow(xml, cells) {
+  const r = lastRow(xml) + 1;
+  const row = `<row r="${r}">${cells.map(([col, v]) => (typeof v === 'number' ? `<c r="${col}${r}"><v>${v}</v></c>` : `<c r="${col}${r}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`)).join('')}</row>`;
+  xml = xml.replace('</sheetData>', row + '</sheetData>').replace(/<dimension ref="([A-Z]+\d+):([A-Z]+)\d+"\/>/, (a, s1, c2) => `<dimension ref="${s1}:${c2}${r}"/>`);
+  return { xml, r };
+}
+async function ensureLand(zip, land, rate) {
+  if (!land || !rate) return;
+  const ssF = zip.file('xl/sharedStrings.xml');
+  const ss = ssF ? [...(await ssF.async('string')).matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => [...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join('')) : [];
+  const dP = await sheetPath(zip, 'Daten'); if (!dP) return;
+  let d = await zip.file(dP).async('string');
+  if (hasLand(d, ss, land)) return;
+  d = appendRow(d, [['A', land], ['B', rate.b], ['C', rate.c], ['D', rate.u], ['E', 0]]).xml; zip.file(dP, d);
+  const pP = await sheetPath(zip, 'Pauschalen');
+  if (pP) {
+    let px = await zip.file(pP).async('string');
+    if (!hasLand(px, ss, land)) {
+      const res = appendRow(px, [['A', land], ['B', rate.b], ['C', rate.c], ['D', rate.u], ['E', 0]]); px = res.xml; zip.file(pP, px);
+      // Tabelle „Pauschalen“ und Auswahlliste in I8 mitziehen
+      const relF = zip.file(pP.replace('worksheets/', 'worksheets/_rels/') + '.rels');
+      if (relF) for (const m of (await relF.async('string')).matchAll(/Target="\.\.\/tables\/([^"]+)"/g)) {
+        const tp = 'xl/tables/' + m[1]; let t = await zip.file(tp).async('string');
+        t = t.replace(/ ref="([A-Z]+\d+):([A-Z]+)\d+"/g, (a, s1, c2) => ` ref="${s1}:${c2}${res.r}"`); zip.file(tp, t);
+      }
+      let s1 = await zip.file(SHEET).async('string');
+      s1 = s1.replace(/Pauschalen!\$A\$2:\$A\$\d+/g, `Pauschalen!$A$2:$A$${res.r}`); zip.file(SHEET, s1);
+    }
+  }
+}
+
+export async function buildXlsx(templateBuf, sheet, landRate) {
   const zip = await JSZip.loadAsync(templateBuf);
+  await ensureLand(zip, sheet.land, landRate);
   let xml = await zip.file(SHEET).async('string');
   for (const ref of CLEAR) xml = setCell(xml, ref, null);
 

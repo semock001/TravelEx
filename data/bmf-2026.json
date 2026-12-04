@@ -1,0 +1,1748 @@
+{
+ "quelle": "BMF-Schreiben vom 5. Dezember 2025, IV C 5 - S 2353/00094/007/012, BStBl I 2025 S. 2078 – Pauschbeträge für Verpflegungsmehraufwendungen und Übernachtungskosten im Ausland",
+ "gueltigAb": "2026-01-01",
+ "jahr": 2026,
+ "spalten": {
+  "c": "Verpflegung bei 24 Std. Abwesenheit (€)",
+  "b": "Verpflegung An-/Abreisetag und > 8 Std. (€)",
+  "u": "Übernachtungspauschale (€)"
+ },
+ "hinweise": [
+  "Für nicht aufgeführte Länder gilt der Pauschbetrag für Luxemburg, für nicht aufgeführte Übersee- und Außengebiete der des Mutterlandes.",
+  "Die Beträge für die Philippinen gelten auch für Mikronesien.",
+  "Die Beträge für Trinidad und Tobago gelten auch für Antigua und Barbuda, Dominica, Grenada, Guyana, St. Kitts und Nevis, St. Lucia, St. Vincent und die Grenadinen sowie Suriname.",
+  "Übernachtungspauschalen sind nur bei Arbeitgebererstattung anwendbar."
+ ],
+ "eintraege": [
+  {
+   "kurz": "Ägypten",
+   "land": "Ägypten",
+   "ort": "",
+   "c": 50,
+   "b": 33,
+   "u": 112
+  },
+  {
+   "kurz": "Äthiopien",
+   "land": "Äthiopien",
+   "ort": "",
+   "c": 44,
+   "b": 29,
+   "u": 159
+  },
+  {
+   "kurz": "Äquatorialguinea",
+   "land": "Äquatorialguinea",
+   "ort": "",
+   "c": 42,
+   "b": 28,
+   "u": 166
+  },
+  {
+   "kurz": "Albanien",
+   "land": "Albanien",
+   "ort": "",
+   "c": 33,
+   "b": 22,
+   "u": 116
+  },
+  {
+   "kurz": "Algerien",
+   "land": "Algerien",
+   "ort": "",
+   "c": 47,
+   "b": 32,
+   "u": 120
+  },
+  {
+   "kurz": "Andorra",
+   "land": "Andorra",
+   "ort": "",
+   "c": 45,
+   "b": 30,
+   "u": 135
+  },
+  {
+   "kurz": "Angola",
+   "land": "Angola",
+   "ort": "",
+   "c": 40,
+   "b": 27,
+   "u": 368
+  },
+  {
+   "kurz": "Argentinien",
+   "land": "Argentinien",
+   "ort": "",
+   "c": 42,
+   "b": 28,
+   "u": 119
+  },
+  {
+   "kurz": "Armenien",
+   "land": "Armenien",
+   "ort": "",
+   "c": 29,
+   "b": 20,
+   "u": 107
+  },
+  {
+   "kurz": "Aserbaidschan",
+   "land": "Aserbaidschan",
+   "ort": "",
+   "c": 44,
+   "b": 29,
+   "u": 88
+  },
+  {
+   "kurz": "Australien – Canberra",
+   "land": "Australien",
+   "ort": "Canberra",
+   "c": 74,
+   "b": 49,
+   "u": 186
+  },
+  {
+   "kurz": "Australien – Sydney",
+   "land": "Australien",
+   "ort": "Sydney",
+   "c": 57,
+   "b": 38,
+   "u": 173
+  },
+  {
+   "kurz": "Australien – im Übrigen",
+   "land": "Australien",
+   "ort": "im Übrigen",
+   "c": 57,
+   "b": 38,
+   "u": 173
+  },
+  {
+   "kurz": "Bahrain",
+   "land": "Bahrain",
+   "ort": "",
+   "c": 48,
+   "b": 32,
+   "u": 153
+  },
+  {
+   "kurz": "Bangladesch",
+   "land": "Bangladesch",
+   "ort": "",
+   "c": 46,
+   "b": 31,
+   "u": 189
+  },
+  {
+   "kurz": "Barbados",
+   "land": "Barbados",
+   "ort": "",
+   "c": 54,
+   "b": 36,
+   "u": 206
+  },
+  {
+   "kurz": "Belgien",
+   "land": "Belgien",
+   "ort": "",
+   "c": 59,
+   "b": 40,
+   "u": 141
+  },
+  {
+   "kurz": "Benin",
+   "land": "Benin",
+   "ort": "",
+   "c": 40,
+   "b": 27,
+   "u": 168
+  },
+  {
+   "kurz": "Bhutan",
+   "land": "Bhutan",
+   "ort": "",
+   "c": 27,
+   "b": 18,
+   "u": 176
+  },
+  {
+   "kurz": "Bolivien",
+   "land": "Bolivien",
+   "ort": "",
+   "c": 46,
+   "b": 31,
+   "u": 108
+  },
+  {
+   "kurz": "Bosnien-Herzeg.",
+   "land": "Bosnien und Herzegowina",
+   "ort": "",
+   "c": 32,
+   "b": 21,
+   "u": 109
+  },
+  {
+   "kurz": "Botsuana",
+   "land": "Botsuana",
+   "ort": "",
+   "c": 40,
+   "b": 27,
+   "u": 105
+  },
+  {
+   "kurz": "Brasilien – Brasilia",
+   "land": "Brasilien",
+   "ort": "Brasilia",
+   "c": 51,
+   "b": 34,
+   "u": 88
+  },
+  {
+   "kurz": "Brasilien – Rio de Janeiro",
+   "land": "Brasilien",
+   "ort": "Rio de Janeiro",
+   "c": 69,
+   "b": 46,
+   "u": 140
+  },
+  {
+   "kurz": "Brasilien – Sao Paulo",
+   "land": "Brasilien",
+   "ort": "Sao Paulo",
+   "c": 46,
+   "b": 31,
+   "u": 151
+  },
+  {
+   "kurz": "Brasilien – im Übrigen",
+   "land": "Brasilien",
+   "ort": "im Übrigen",
+   "c": 46,
+   "b": 31,
+   "u": 88
+  },
+  {
+   "kurz": "Brunei",
+   "land": "Brunei",
+   "ort": "",
+   "c": 45,
+   "b": 30,
+   "u": 110
+  },
+  {
+   "kurz": "Bulgarien",
+   "land": "Bulgarien",
+   "ort": "",
+   "c": 38,
+   "b": 25,
+   "u": 109
+  },
+  {
+   "kurz": "Burkina Faso",
+   "land": "Burkina Faso",
+   "ort": "",
+   "c": 39,
+   "b": 26,
+   "u": 230
+  },
+  {
+   "kurz": "Burundi",
+   "land": "Burundi",
+   "ort": "",
+   "c": 58,
+   "b": 39,
+   "u": 102
+  },
+  {
+   "kurz": "Chile",
+   "land": "Chile",
+   "ort": "",
+   "c": 44,
+   "b": 29,
+   "u": 154
+  },
+  {
+   "kurz": "China – Hongkong",
+   "land": "China",
+   "ort": "Hongkong",
+   "c": 83,
+   "b": 56,
+   "u": 209
+  },
+  {
+   "kurz": "China – Peking",
+   "land": "China",
+   "ort": "Peking",
+   "c": 57,
+   "b": 38,
+   "u": 184
+  },
+  {
+   "kurz": "China – Shanghai",
+   "land": "China",
+   "ort": "Shanghai",
+   "c": 48,
+   "b": 32,
+   "u": 142
+  },
+  {
+   "kurz": "China – im Übrigen",
+   "land": "China",
+   "ort": "im Übrigen",
+   "c": 48,
+   "b": 32,
+   "u": 142
+  },
+  {
+   "kurz": "Costa Rica",
+   "land": "Costa Rica",
+   "ort": "",
+   "c": 60,
+   "b": 40,
+   "u": 127
+  },
+  {
+   "kurz": "Côte d'Ivoire",
+   "land": "Côte d'Ivoire",
+   "ort": "",
+   "c": 60,
+   "b": 40,
+   "u": 171
+  },
+  {
+   "kurz": "Dänemark",
+   "land": "Dänemark",
+   "ort": "",
+   "c": 75,
+   "b": 50,
+   "u": 183
+  },
+  {
+   "kurz": "Dominik. Rep.",
+   "land": "Dominikanische Republik",
+   "ort": "",
+   "c": 50,
+   "b": 33,
+   "u": 167
+  },
+  {
+   "kurz": "Dschibuti",
+   "land": "Dschibuti",
+   "ort": "",
+   "c": 77,
+   "b": 52,
+   "u": 255
+  },
+  {
+   "kurz": "Ecuador",
+   "land": "Ecuador",
+   "ort": "",
+   "c": 27,
+   "b": 18,
+   "u": 103
+  },
+  {
+   "kurz": "El Salvador",
+   "land": "El Salvador",
+   "ort": "",
+   "c": 65,
+   "b": 44,
+   "u": 161
+  },
+  {
+   "kurz": "Eritrea",
+   "land": "Eritrea",
+   "ort": "",
+   "c": 46,
+   "b": 31,
+   "u": 78
+  },
+  {
+   "kurz": "Estland",
+   "land": "Estland",
+   "ort": "",
+   "c": 39,
+   "b": 26,
+   "u": 125
+  },
+  {
+   "kurz": "Fidschi",
+   "land": "Fidschi",
+   "ort": "",
+   "c": 32,
+   "b": 21,
+   "u": 183
+  },
+  {
+   "kurz": "Finnland",
+   "land": "Finnland",
+   "ort": "",
+   "c": 54,
+   "b": 36,
+   "u": 171
+  },
+  {
+   "kurz": "Frankreich – Paris (+ Dép. 77, 78, 91–95)",
+   "land": "Frankreich",
+   "ort": "Paris sowie die Departements 77, 78, 91 bis 95",
+   "c": 58,
+   "b": 39,
+   "u": 159
+  },
+  {
+   "kurz": "Frankreich – im Übrigen",
+   "land": "Frankreich",
+   "ort": "im Übrigen",
+   "c": 53,
+   "b": 36,
+   "u": 105
+  },
+  {
+   "kurz": "Gabun",
+   "land": "Gabun",
+   "ort": "",
+   "c": 64,
+   "b": 43,
+   "u": 263
+  },
+  {
+   "kurz": "Gambia",
+   "land": "Gambia",
+   "ort": "",
+   "c": 40,
+   "b": 27,
+   "u": 161
+  },
+  {
+   "kurz": "Georgien",
+   "land": "Georgien",
+   "ort": "",
+   "c": 45,
+   "b": 30,
+   "u": 87
+  },
+  {
+   "kurz": "Ghana",
+   "land": "Ghana",
+   "ort": "",
+   "c": 46,
+   "b": 31,
+   "u": 203
+  },
+  {
+   "kurz": "Griechenland – Athen",
+   "land": "Griechenland",
+   "ort": "Athen",
+   "c": 40,
+   "b": 27,
+   "u": 139
+  },
+  {
+   "kurz": "Griechenland – im Übrigen",
+   "land": "Griechenland",
+   "ort": "im Übrigen",
+   "c": 36,
+   "b": 24,
+   "u": 150
+  },
+  {
+   "kurz": "Guatemala",
+   "land": "Guatemala",
+   "ort": "",
+   "c": 46,
+   "b": 31,
+   "u": 124
+  },
+  {
+   "kurz": "Guinea",
+   "land": "Guinea",
+   "ort": "",
+   "c": 59,
+   "b": 40,
+   "u": 140
+  },
+  {
+   "kurz": "Guinea-Bissau",
+   "land": "Guinea-Bissau",
+   "ort": "",
+   "c": 32,
+   "b": 21,
+   "u": 113
+  },
+  {
+   "kurz": "Honduras",
+   "land": "Honduras",
+   "ort": "",
+   "c": 57,
+   "b": 38,
+   "u": 198
+  },
+  {
+   "kurz": "Indien – Bangalore",
+   "land": "Indien",
+   "ort": "Bangalore",
+   "c": 42,
+   "b": 28,
+   "u": 155
+  },
+  {
+   "kurz": "Indien – Chennai",
+   "land": "Indien",
+   "ort": "Chennai",
+   "c": 22,
+   "b": 15,
+   "u": 80
+  },
+  {
+   "kurz": "Indien – Kalkutta",
+   "land": "Indien",
+   "ort": "Kalkutta",
+   "c": 32,
+   "b": 21,
+   "u": 167
+  },
+  {
+   "kurz": "Indien – Mumbai",
+   "land": "Indien",
+   "ort": "Mumbai",
+   "c": 53,
+   "b": 36,
+   "u": 218
+  },
+  {
+   "kurz": "Indien – Neu Delhi",
+   "land": "Indien",
+   "ort": "Neu Delhi",
+   "c": 46,
+   "b": 31,
+   "u": 211
+  },
+  {
+   "kurz": "Indien – im Übrigen",
+   "land": "Indien",
+   "ort": "im Übrigen",
+   "c": 22,
+   "b": 15,
+   "u": 80
+  },
+  {
+   "kurz": "Indonesien",
+   "land": "Indonesien",
+   "ort": "",
+   "c": 45,
+   "b": 30,
+   "u": 179
+  },
+  {
+   "kurz": "Iran",
+   "land": "Iran",
+   "ort": "",
+   "c": 33,
+   "b": 22,
+   "u": 196
+  },
+  {
+   "kurz": "Irland",
+   "land": "Irland",
+   "ort": "",
+   "c": 64,
+   "b": 43,
+   "u": 164
+  },
+  {
+   "kurz": "Island",
+   "land": "Island",
+   "ort": "",
+   "c": 62,
+   "b": 41,
+   "u": 187
+  },
+  {
+   "kurz": "Israel",
+   "land": "Israel",
+   "ort": "",
+   "c": 59,
+   "b": 40,
+   "u": 268
+  },
+  {
+   "kurz": "Italien – Mailand",
+   "land": "Italien",
+   "ort": "Mailand",
+   "c": 42,
+   "b": 28,
+   "u": 191
+  },
+  {
+   "kurz": "Italien – Rom",
+   "land": "Italien",
+   "ort": "Rom",
+   "c": 48,
+   "b": 32,
+   "u": 150
+  },
+  {
+   "kurz": "Italien – im Übrigen",
+   "land": "Italien",
+   "ort": "im Übrigen",
+   "c": 42,
+   "b": 28,
+   "u": 150
+  },
+  {
+   "kurz": "Jamaika",
+   "land": "Jamaika",
+   "ort": "",
+   "c": 39,
+   "b": 26,
+   "u": 171
+  },
+  {
+   "kurz": "Japan – Tokio",
+   "land": "Japan",
+   "ort": "Tokio",
+   "c": 50,
+   "b": 33,
+   "u": 285
+  },
+  {
+   "kurz": "Japan – Osaka",
+   "land": "Japan",
+   "ort": "Osaka",
+   "c": 33,
+   "b": 22,
+   "u": 141
+  },
+  {
+   "kurz": "Japan – im Übrigen",
+   "land": "Japan",
+   "ort": "im Übrigen",
+   "c": 33,
+   "b": 22,
+   "u": 141
+  },
+  {
+   "kurz": "Jordanien",
+   "land": "Jordanien",
+   "ort": "",
+   "c": 57,
+   "b": 38,
+   "u": 134
+  },
+  {
+   "kurz": "Kambodscha",
+   "land": "Kambodscha",
+   "ort": "",
+   "c": 42,
+   "b": 28,
+   "u": 108
+  },
+  {
+   "kurz": "Kamerun",
+   "land": "Kamerun",
+   "ort": "",
+   "c": 56,
+   "b": 37,
+   "u": 275
+  },
+  {
+   "kurz": "Kanada – Ottawa",
+   "land": "Kanada",
+   "ort": "Ottawa",
+   "c": 62,
+   "b": 41,
+   "u": 214
+  },
+  {
+   "kurz": "Kanada – Toronto",
+   "land": "Kanada",
+   "ort": "Toronto",
+   "c": 54,
+   "b": 36,
+   "u": 392
+  },
+  {
+   "kurz": "Kanada – Vancouver",
+   "land": "Kanada",
+   "ort": "Vancouver",
+   "c": 63,
+   "b": 42,
+   "u": 304
+  },
+  {
+   "kurz": "Kanada – im Übrigen",
+   "land": "Kanada",
+   "ort": "im Übrigen",
+   "c": 54,
+   "b": 36,
+   "u": 214
+  },
+  {
+   "kurz": "Kap Verde",
+   "land": "Kap Verde",
+   "ort": "",
+   "c": 38,
+   "b": 25,
+   "u": 90
+  },
+  {
+   "kurz": "Kasachstan",
+   "land": "Kasachstan",
+   "ort": "",
+   "c": 33,
+   "b": 22,
+   "u": 108
+  },
+  {
+   "kurz": "Katar",
+   "land": "Katar",
+   "ort": "",
+   "c": 81,
+   "b": 54,
+   "u": 128
+  },
+  {
+   "kurz": "Kenia",
+   "land": "Kenia",
+   "ort": "",
+   "c": 48,
+   "b": 32,
+   "u": 217
+  },
+  {
+   "kurz": "Kirgisistan",
+   "land": "Kirgisistan",
+   "ort": "",
+   "c": 35,
+   "b": 24,
+   "u": 80
+  },
+  {
+   "kurz": "Kolumbien",
+   "land": "Kolumbien",
+   "ort": "",
+   "c": 34,
+   "b": 23,
+   "u": 123
+  },
+  {
+   "kurz": "Kongo (Dem. Rep.)",
+   "land": "Kongo, Demokratische Republik",
+   "ort": "",
+   "c": 65,
+   "b": 44,
+   "u": 337
+  },
+  {
+   "kurz": "Kongo (Rep.)",
+   "land": "Kongo, Republik",
+   "ort": "",
+   "c": 53,
+   "b": 36,
+   "u": 215
+  },
+  {
+   "kurz": "Südkorea",
+   "land": "Korea, Republik",
+   "ort": "",
+   "c": 39,
+   "b": 26,
+   "u": 130,
+   "suche": "Korea Seoul"
+  },
+  {
+   "kurz": "Kosovo",
+   "land": "Kosovo",
+   "ort": "",
+   "c": 24,
+   "b": 16,
+   "u": 71
+  },
+  {
+   "kurz": "Kroatien",
+   "land": "Kroatien",
+   "ort": "",
+   "c": 46,
+   "b": 31,
+   "u": 191
+  },
+  {
+   "kurz": "Kuba",
+   "land": "Kuba",
+   "ort": "",
+   "c": 51,
+   "b": 34,
+   "u": 170
+  },
+  {
+   "kurz": "Kuwait",
+   "land": "Kuwait",
+   "ort": "",
+   "c": 63,
+   "b": 42,
+   "u": 224
+  },
+  {
+   "kurz": "Laos",
+   "land": "Laos",
+   "ort": "",
+   "c": 35,
+   "b": 24,
+   "u": 71
+  },
+  {
+   "kurz": "Lesotho",
+   "land": "Lesotho",
+   "ort": "",
+   "c": 28,
+   "b": 19,
+   "u": 104
+  },
+  {
+   "kurz": "Lettland",
+   "land": "Lettland",
+   "ort": "",
+   "c": 46,
+   "b": 31,
+   "u": 119
+  },
+  {
+   "kurz": "Libanon",
+   "land": "Libanon",
+   "ort": "",
+   "c": 69,
+   "b": 46,
+   "u": 146
+  },
+  {
+   "kurz": "Liberia",
+   "land": "Liberia",
+   "ort": "",
+   "c": 65,
+   "b": 44,
+   "u": 173
+  },
+  {
+   "kurz": "Liechtenstein",
+   "land": "Liechtenstein",
+   "ort": "",
+   "c": 57,
+   "b": 38,
+   "u": 234
+  },
+  {
+   "kurz": "Litauen",
+   "land": "Litauen",
+   "ort": "",
+   "c": 48,
+   "b": 32,
+   "u": 124
+  },
+  {
+   "kurz": "Luxemburg",
+   "land": "Luxemburg",
+   "ort": "",
+   "c": 63,
+   "b": 42,
+   "u": 139
+  },
+  {
+   "kurz": "Madagaskar",
+   "land": "Madagaskar",
+   "ort": "",
+   "c": 33,
+   "b": 22,
+   "u": 116
+  },
+  {
+   "kurz": "Malawi",
+   "land": "Malawi",
+   "ort": "",
+   "c": 41,
+   "b": 28,
+   "u": 109
+  },
+  {
+   "kurz": "Malaysia",
+   "land": "Malaysia",
+   "ort": "",
+   "c": 36,
+   "b": 24,
+   "u": 86
+  },
+  {
+   "kurz": "Malediven",
+   "land": "Malediven",
+   "ort": "",
+   "c": 70,
+   "b": 47,
+   "u": 200
+  },
+  {
+   "kurz": "Mali",
+   "land": "Mali",
+   "ort": "",
+   "c": 42,
+   "b": 28,
+   "u": 141
+  },
+  {
+   "kurz": "Malta",
+   "land": "Malta",
+   "ort": "",
+   "c": 59,
+   "b": 40,
+   "u": 191
+  },
+  {
+   "kurz": "Marokko",
+   "land": "Marokko",
+   "ort": "",
+   "c": 41,
+   "b": 28,
+   "u": 87
+  },
+  {
+   "kurz": "Marshall Inseln",
+   "land": "Marshall Inseln",
+   "ort": "",
+   "c": 45,
+   "b": 30,
+   "u": 112
+  },
+  {
+   "kurz": "Mauretanien",
+   "land": "Mauretanien",
+   "ort": "",
+   "c": 35,
+   "b": 24,
+   "u": 86
+  },
+  {
+   "kurz": "Mauritius",
+   "land": "Mauritius",
+   "ort": "",
+   "c": 44,
+   "b": 29,
+   "u": 172
+  },
+  {
+   "kurz": "Mexiko",
+   "land": "Mexiko",
+   "ort": "",
+   "c": 40,
+   "b": 27,
+   "u": 337
+  },
+  {
+   "kurz": "Moldau",
+   "land": "Moldau, Republik",
+   "ort": "",
+   "c": 26,
+   "b": 17,
+   "u": 73
+  },
+  {
+   "kurz": "Monaco",
+   "land": "Monaco",
+   "ort": "",
+   "c": 52,
+   "b": 35,
+   "u": 187
+  },
+  {
+   "kurz": "Mongolei",
+   "land": "Mongolei",
+   "ort": "",
+   "c": 23,
+   "b": 16,
+   "u": 92
+  },
+  {
+   "kurz": "Montenegro",
+   "land": "Montenegro",
+   "ort": "",
+   "c": 32,
+   "b": 21,
+   "u": 85
+  },
+  {
+   "kurz": "Mosambik",
+   "land": "Mosambik",
+   "ort": "",
+   "c": 51,
+   "b": 34,
+   "u": 208
+  },
+  {
+   "kurz": "Myanmar",
+   "land": "Myanmar",
+   "ort": "",
+   "c": 23,
+   "b": 16,
+   "u": 103
+  },
+  {
+   "kurz": "Namibia",
+   "land": "Namibia",
+   "ort": "",
+   "c": 28,
+   "b": 19,
+   "u": 146
+  },
+  {
+   "kurz": "Nepal",
+   "land": "Nepal",
+   "ort": "",
+   "c": 33,
+   "b": 22,
+   "u": 125
+  },
+  {
+   "kurz": "Neuseeland",
+   "land": "Neuseeland",
+   "ort": "",
+   "c": 58,
+   "b": 39,
+   "u": 148
+  },
+  {
+   "kurz": "Nicaragua",
+   "land": "Nicaragua",
+   "ort": "",
+   "c": 46,
+   "b": 31,
+   "u": 105
+  },
+  {
+   "kurz": "Niederlande",
+   "land": "Niederlande",
+   "ort": "",
+   "c": 58,
+   "b": 39,
+   "u": 167,
+   "suche": "Holland Amsterdam"
+  },
+  {
+   "kurz": "Niger",
+   "land": "Niger",
+   "ort": "",
+   "c": 42,
+   "b": 28,
+   "u": 131
+  },
+  {
+   "kurz": "Nigeria",
+   "land": "Nigeria",
+   "ort": "",
+   "c": 52,
+   "b": 35,
+   "u": 202
+  },
+  {
+   "kurz": "Nordmazedonien",
+   "land": "Nordmazedonien",
+   "ort": "",
+   "c": 27,
+   "b": 18,
+   "u": 89
+  },
+  {
+   "kurz": "Norwegen",
+   "land": "Norwegen",
+   "ort": "",
+   "c": 75,
+   "b": 50,
+   "u": 139
+  },
+  {
+   "kurz": "Österreich",
+   "land": "Österreich",
+   "ort": "",
+   "c": 50,
+   "b": 33,
+   "u": 117
+  },
+  {
+   "kurz": "Oman",
+   "land": "Oman",
+   "ort": "",
+   "c": 64,
+   "b": 43,
+   "u": 141
+  },
+  {
+   "kurz": "Pakistan",
+   "land": "Pakistan",
+   "ort": "",
+   "c": 41,
+   "b": 28,
+   "u": 199
+  },
+  {
+   "kurz": "Palau",
+   "land": "Palau",
+   "ort": "",
+   "c": 51,
+   "b": 34,
+   "u": 193
+  },
+  {
+   "kurz": "Panama",
+   "land": "Panama",
+   "ort": "",
+   "c": 41,
+   "b": 28,
+   "u": 82
+  },
+  {
+   "kurz": "Papua-Neuguinea",
+   "land": "Papua-Neuguinea",
+   "ort": "",
+   "c": 59,
+   "b": 40,
+   "u": 159
+  },
+  {
+   "kurz": "Paraguay",
+   "land": "Paraguay",
+   "ort": "",
+   "c": 39,
+   "b": 26,
+   "u": 124
+  },
+  {
+   "kurz": "Peru",
+   "land": "Peru",
+   "ort": "",
+   "c": 52,
+   "b": 35,
+   "u": 128
+  },
+  {
+   "kurz": "Philippinen",
+   "land": "Philippinen",
+   "ort": "",
+   "c": 41,
+   "b": 28,
+   "u": 140,
+   "suche": "Mikronesien"
+  },
+  {
+   "kurz": "Polen – Breslau",
+   "land": "Polen",
+   "ort": "Breslau",
+   "c": 34,
+   "b": 23,
+   "u": 124
+  },
+  {
+   "kurz": "Polen – Warschau",
+   "land": "Polen",
+   "ort": "Warschau",
+   "c": 40,
+   "b": 27,
+   "u": 143
+  },
+  {
+   "kurz": "Polen – im Übrigen",
+   "land": "Polen",
+   "ort": "im Übrigen",
+   "c": 34,
+   "b": 23,
+   "u": 124
+  },
+  {
+   "kurz": "Portugal",
+   "land": "Portugal",
+   "ort": "",
+   "c": 32,
+   "b": 21,
+   "u": 111
+  },
+  {
+   "kurz": "Ruanda",
+   "land": "Ruanda",
+   "ort": "",
+   "c": 44,
+   "b": 29,
+   "u": 117
+  },
+  {
+   "kurz": "Rumänien",
+   "land": "Rumänien",
+   "ort": "",
+   "c": 38,
+   "b": 25,
+   "u": 103
+  },
+  {
+   "kurz": "Russland – Moskau",
+   "land": "Russische Föderation",
+   "ort": "Moskau",
+   "c": 30,
+   "b": 20,
+   "u": 235
+  },
+  {
+   "kurz": "Russland – St. Petersburg",
+   "land": "Russische Föderation",
+   "ort": "St. Petersburg",
+   "c": 28,
+   "b": 19,
+   "u": 133
+  },
+  {
+   "kurz": "Russland – im Übrigen",
+   "land": "Russische Föderation",
+   "ort": "im Übrigen",
+   "c": 28,
+   "b": 19,
+   "u": 133
+  },
+  {
+   "kurz": "Sambia",
+   "land": "Sambia",
+   "ort": "",
+   "c": 38,
+   "b": 25,
+   "u": 105
+  },
+  {
+   "kurz": "Samoa",
+   "land": "Samoa",
+   "ort": "",
+   "c": 39,
+   "b": 26,
+   "u": 105
+  },
+  {
+   "kurz": "San Marino",
+   "land": "San Marino",
+   "ort": "",
+   "c": 34,
+   "b": 23,
+   "u": 79
+  },
+  {
+   "kurz": "São Tomé – Principe",
+   "land": "São Tomé – Principe",
+   "ort": "",
+   "c": 36,
+   "b": 24,
+   "u": 147
+  },
+  {
+   "kurz": "Saudi Arabien – Djidda",
+   "land": "Saudi Arabien",
+   "ort": "Djidda",
+   "c": 57,
+   "b": 38,
+   "u": 181
+  },
+  {
+   "kurz": "Saudi Arabien – Riad",
+   "land": "Saudi Arabien",
+   "ort": "Riad",
+   "c": 56,
+   "b": 37,
+   "u": 186
+  },
+  {
+   "kurz": "Saudi Arabien – im Übrigen",
+   "land": "Saudi Arabien",
+   "ort": "im Übrigen",
+   "c": 56,
+   "b": 37,
+   "u": 181
+  },
+  {
+   "kurz": "Schweden",
+   "land": "Schweden",
+   "ort": "",
+   "c": 66,
+   "b": 44,
+   "u": 140
+  },
+  {
+   "kurz": "Schweiz – Bern",
+   "land": "Schweiz",
+   "ort": "Bern",
+   "c": 82,
+   "b": 55,
+   "u": 195
+  },
+  {
+   "kurz": "Schweiz – Genf",
+   "land": "Schweiz",
+   "ort": "Genf",
+   "c": 70,
+   "b": 47,
+   "u": 197
+  },
+  {
+   "kurz": "Schweiz – im Übrigen",
+   "land": "Schweiz",
+   "ort": "im Übrigen",
+   "c": 70,
+   "b": 47,
+   "u": 195
+  },
+  {
+   "kurz": "Senegal",
+   "land": "Senegal",
+   "ort": "",
+   "c": 48,
+   "b": 32,
+   "u": 160
+  },
+  {
+   "kurz": "Serbien",
+   "land": "Serbien",
+   "ort": "",
+   "c": 27,
+   "b": 18,
+   "u": 97
+  },
+  {
+   "kurz": "Sierra Leone",
+   "land": "Sierra Leone",
+   "ort": "",
+   "c": 57,
+   "b": 38,
+   "u": 145
+  },
+  {
+   "kurz": "Simbabwe",
+   "land": "Simbabwe",
+   "ort": "",
+   "c": 63,
+   "b": 42,
+   "u": 198
+  },
+  {
+   "kurz": "Singapur",
+   "land": "Singapur",
+   "ort": "",
+   "c": 71,
+   "b": 48,
+   "u": 277
+  },
+  {
+   "kurz": "Slowakei",
+   "land": "Slowakische Republik",
+   "ort": "",
+   "c": 33,
+   "b": 22,
+   "u": 121
+  },
+  {
+   "kurz": "Slowenien",
+   "land": "Slowenien",
+   "ort": "",
+   "c": 38,
+   "b": 25,
+   "u": 126
+  },
+  {
+   "kurz": "Spanien – Barcelona",
+   "land": "Spanien",
+   "ort": "Barcelona",
+   "c": 34,
+   "b": 23,
+   "u": 144
+  },
+  {
+   "kurz": "Spanien – Kanarische Inseln",
+   "land": "Spanien",
+   "ort": "Kanarische Inseln",
+   "c": 36,
+   "b": 24,
+   "u": 103
+  },
+  {
+   "kurz": "Spanien – Madrid",
+   "land": "Spanien",
+   "ort": "Madrid",
+   "c": 42,
+   "b": 28,
+   "u": 131
+  },
+  {
+   "kurz": "Spanien – Palma de Mallorca",
+   "land": "Spanien",
+   "ort": "Palma de Mallorca",
+   "c": 44,
+   "b": 29,
+   "u": 142
+  },
+  {
+   "kurz": "Spanien – im Übrigen",
+   "land": "Spanien",
+   "ort": "im Übrigen",
+   "c": 34,
+   "b": 23,
+   "u": 103
+  },
+  {
+   "kurz": "Sri Lanka",
+   "land": "Sri Lanka",
+   "ort": "",
+   "c": 36,
+   "b": 24,
+   "u": 112
+  },
+  {
+   "kurz": "Südafrika – Kapstadt",
+   "land": "Südafrika",
+   "ort": "Kapstadt",
+   "c": 33,
+   "b": 22,
+   "u": 130
+  },
+  {
+   "kurz": "Südafrika – Johannesburg",
+   "land": "Südafrika",
+   "ort": "Johannesburg",
+   "c": 36,
+   "b": 24,
+   "u": 129
+  },
+  {
+   "kurz": "Südafrika – im Übrigen",
+   "land": "Südafrika",
+   "ort": "im Übrigen",
+   "c": 29,
+   "b": 20,
+   "u": 109
+  },
+  {
+   "kurz": "Südsudan",
+   "land": "Südsudan",
+   "ort": "",
+   "c": 51,
+   "b": 34,
+   "u": 159
+  },
+  {
+   "kurz": "Tadschikistan",
+   "land": "Tadschikistan",
+   "ort": "",
+   "c": 27,
+   "b": 18,
+   "u": 85
+  },
+  {
+   "kurz": "Taiwan",
+   "land": "Taiwan",
+   "ort": "",
+   "c": 51,
+   "b": 34,
+   "u": 174
+  },
+  {
+   "kurz": "Tansania",
+   "land": "Tansania",
+   "ort": "",
+   "c": 44,
+   "b": 29,
+   "u": 97
+  },
+  {
+   "kurz": "Thailand",
+   "land": "Thailand",
+   "ort": "",
+   "c": 36,
+   "b": 24,
+   "u": 114
+  },
+  {
+   "kurz": "Togo",
+   "land": "Togo",
+   "ort": "",
+   "c": 36,
+   "b": 24,
+   "u": 144
+  },
+  {
+   "kurz": "Tonga",
+   "land": "Tonga",
+   "ort": "",
+   "c": 29,
+   "b": 20,
+   "u": 102
+  },
+  {
+   "kurz": "Trinidad und Tobago",
+   "land": "Trinidad und Tobago",
+   "ort": "",
+   "c": 66,
+   "b": 44,
+   "u": 203,
+   "suche": "Antigua Barbuda Dominica Grenada Guyana St. Kitts Nevis St. Lucia St. Vincent Grenadinen Suriname"
+  },
+  {
+   "kurz": "Tschad",
+   "land": "Tschad",
+   "ort": "",
+   "c": 42,
+   "b": 28,
+   "u": 155
+  },
+  {
+   "kurz": "Tschechien",
+   "land": "Tschechische Republik",
+   "ort": "",
+   "c": 32,
+   "b": 21,
+   "u": 77,
+   "suche": "Prag"
+  },
+  {
+   "kurz": "Türkei – Ankara",
+   "land": "Türkei",
+   "ort": "Ankara",
+   "c": 32,
+   "b": 21,
+   "u": 110
+  },
+  {
+   "kurz": "Türkei – Izmir",
+   "land": "Türkei",
+   "ort": "Izmir",
+   "c": 44,
+   "b": 29,
+   "u": 120
+  },
+  {
+   "kurz": "Türkei – im Übrigen",
+   "land": "Türkei",
+   "ort": "im Übrigen",
+   "c": 24,
+   "b": 16,
+   "u": 107
+  },
+  {
+   "kurz": "Tunesien",
+   "land": "Tunesien",
+   "ort": "",
+   "c": 40,
+   "b": 27,
+   "u": 144
+  },
+  {
+   "kurz": "Turkmenistan",
+   "land": "Turkmenistan",
+   "ort": "",
+   "c": 28,
+   "b": 19,
+   "u": 135
+  },
+  {
+   "kurz": "Uganda",
+   "land": "Uganda",
+   "ort": "",
+   "c": 45,
+   "b": 30,
+   "u": 207
+  },
+  {
+   "kurz": "Ukraine",
+   "land": "Ukraine",
+   "ort": "",
+   "c": 33,
+   "b": 22,
+   "u": 180
+  },
+  {
+   "kurz": "Ungarn",
+   "land": "Ungarn",
+   "ort": "",
+   "c": 32,
+   "b": 21,
+   "u": 85
+  },
+  {
+   "kurz": "Uruguay",
+   "land": "Uruguay",
+   "ort": "",
+   "c": 40,
+   "b": 27,
+   "u": 113
+  },
+  {
+   "kurz": "Usbekistan",
+   "land": "Usbekistan",
+   "ort": "",
+   "c": 32,
+   "b": 21,
+   "u": 133
+  },
+  {
+   "kurz": "Vatikanstaat",
+   "land": "Vatikanstaat",
+   "ort": "",
+   "c": 48,
+   "b": 32,
+   "u": 150
+  },
+  {
+   "kurz": "Venezuela",
+   "land": "Venezuela",
+   "ort": "",
+   "c": 51,
+   "b": 34,
+   "u": 178
+  },
+  {
+   "kurz": "VAE",
+   "land": "Vereinigte Arabische Emirate",
+   "ort": "",
+   "c": 81,
+   "b": 54,
+   "u": 169,
+   "suche": "Dubai Abu Dhabi Emirate"
+  },
+  {
+   "kurz": "USA – Atlanta",
+   "land": "Vereinigte Staaten von Amerika",
+   "ort": "Atlanta",
+   "c": 77,
+   "b": 52,
+   "u": 182,
+   "suche": "Vereinigte Staaten Amerika US"
+  },
+  {
+   "kurz": "USA – Boston",
+   "land": "Vereinigte Staaten von Amerika",
+   "ort": "Boston",
+   "c": 63,
+   "b": 42,
+   "u": 333,
+   "suche": "Vereinigte Staaten Amerika US"
+  },
+  {
+   "kurz": "USA – Chicago",
+   "land": "Vereinigte Staaten von Amerika",
+   "ort": "Chicago",
+   "c": 65,
+   "b": 44,
+   "u": 233,
+   "suche": "Vereinigte Staaten Amerika US"
+  },
+  {
+   "kurz": "USA – Houston",
+   "land": "Vereinigte Staaten von Amerika",
+   "ort": "Houston",
+   "c": 62,
+   "b": 41,
+   "u": 204,
+   "suche": "Vereinigte Staaten Amerika US"
+  },
+  {
+   "kurz": "USA – Los Angeles",
+   "land": "Vereinigte Staaten von Amerika",
+   "ort": "Los Angeles",
+   "c": 64,
+   "b": 43,
+   "u": 262,
+   "suche": "Vereinigte Staaten Amerika US"
+  },
+  {
+   "kurz": "USA – Miami",
+   "land": "Vereinigte Staaten von Amerika",
+   "ort": "Miami",
+   "c": 65,
+   "b": 44,
+   "u": 256,
+   "suche": "Vereinigte Staaten Amerika US"
+  },
+  {
+   "kurz": "USA – New York City",
+   "land": "Vereinigte Staaten von Amerika",
+   "ort": "New York City",
+   "c": 66,
+   "b": 44,
+   "u": 308,
+   "suche": "Vereinigte Staaten Amerika US"
+  },
+  {
+   "kurz": "USA – San Francisco",
+   "land": "Vereinigte Staaten von Amerika",
+   "ort": "San Francisco",
+   "c": 59,
+   "b": 40,
+   "u": 327,
+   "suche": "Vereinigte Staaten Amerika US"
+  },
+  {
+   "kurz": "USA – Washington, D. C.",
+   "land": "Vereinigte Staaten von Amerika",
+   "ort": "Washington, D. C.",
+   "c": 66,
+   "b": 44,
+   "u": 203,
+   "suche": "Vereinigte Staaten Amerika US"
+  },
+  {
+   "kurz": "USA – im Übrigen",
+   "land": "Vereinigte Staaten von Amerika",
+   "ort": "im Übrigen",
+   "c": 59,
+   "b": 40,
+   "u": 182,
+   "suche": "Vereinigte Staaten Amerika US"
+  },
+  {
+   "kurz": "GB – London",
+   "land": "Vereinigtes Königreich von Großbritannien und Nordirland",
+   "ort": "London",
+   "c": 66,
+   "b": 44,
+   "u": 163,
+   "suche": "Großbritannien England UK Vereinigtes Königreich"
+  },
+  {
+   "kurz": "GB – im Übrigen",
+   "land": "Vereinigtes Königreich von Großbritannien und Nordirland",
+   "ort": "im Übrigen",
+   "c": 52,
+   "b": 35,
+   "u": 99,
+   "suche": "Großbritannien England UK Vereinigtes Königreich"
+  },
+  {
+   "kurz": "Vietnam",
+   "land": "Vietnam",
+   "ort": "",
+   "c": 36,
+   "b": 24,
+   "u": 111
+  },
+  {
+   "kurz": "Weißrussland",
+   "land": "Weißrussland",
+   "ort": "",
+   "c": 21,
+   "b": 14,
+   "u": 148
+  },
+  {
+   "kurz": "Zentralafrik. Rep.",
+   "land": "Zentralafrikanische Republik",
+   "ort": "",
+   "c": 53,
+   "b": 36,
+   "u": 210
+  },
+  {
+   "kurz": "Zypern",
+   "land": "Zypern",
+   "ort": "",
+   "c": 42,
+   "b": 28,
+   "u": 125
+  }
+ ]
+}

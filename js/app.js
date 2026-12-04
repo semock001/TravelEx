@@ -3,6 +3,7 @@ import * as C from './calc.js';
 import { prepareFile, recognize, parseReceipt, renderPdfPagesAsJpeg, CURRENCIES } from './ocr.js';
 import { buildXlsx, readRates } from './excel.js';
 import { buildPdf } from './pdf.js';
+import { initCloud, cloudOf, cloudProvider, cloudConnected, connect as cloudConnect, disconnect as cloudDisconnect, googleId, dropboxKey, CLOUD_NAMES } from './cloud.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -13,9 +14,9 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '2.1';
+export const APP_VERSION = '2.2';
 export const APP_DATE = '04.12.2026';
-const DEFAULTS = { theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
+const DEFAULTS = { cloud: { provider: 'none' }, gClientId: '', dbxKey: '', lastBackup: null, autoBackup: true, theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
 
 // ---------------- Daten ----------------
@@ -75,6 +76,13 @@ function confirmDlg(text, okLabel = 'OK', danger = false) {
   return new Promise((res) => {
     dialog(`<h3>${h(text)}</h3><div class="btn-row end"><button class="btn" value="no">Abbrechen</button><button class="btn ${danger ? 'danger' : 'primary'}" value="yes">${h(okLabel)}</button></div>`);
     $('#dlg').addEventListener('close', () => res($('#dlg').returnValue === 'yes'), { once: true });
+  });
+}
+function askText(title, label) {
+  return new Promise((res) => {
+    dialog(`<h3>${h(title)}</h3><label class="f"><span>${h(label)}</span><input type="text" id="askI" autocomplete="off"></label>
+      <div class="btn-row end"><button class="btn" value="no">Abbrechen</button><button class="btn primary" value="yes">OK</button></div>`, () => setTimeout(() => $('#askI').focus(), 50));
+    $('#dlg').addEventListener('close', () => res($('#dlg').returnValue === 'yes' ? $('#askI').value.trim() : null), { once: true });
   });
 }
 function datalist(id, values) { return `<datalist id="${id}">${[...new Set(values.filter(Boolean))].map((v) => `<option value="${h(v)}">`).join('')}</datalist>`; }
@@ -149,6 +157,7 @@ function renderList() {
   if (all.length > 1) html += `<div class="filters"><div class="seg" id="fWho">${[['all', 'Alle'], ['me', 'Ich'], ['col', 'Kollegen'], ['open', 'Offen']].map(([v, l]) => `<button type="button" data-f="${v}" class="${F.who === v ? 'on' : ''}">${l}</button>`).join('')}</div>
     <input type="search" id="fQ" placeholder="Suchen (Vorgang, Ort, Kollege)" value="${h(F.q)}"></div>`;
   if (all.length && !groups.length) html += '<div class="card empty">Keine Treffer.</div>';
+  html += backupHint();
   if (!S.settings.mitarbeiter) html += `<div class="banner" id="goSettings">Bitte zuerst einmal deinen Namen (wie in der Excel-Liste) in den Einstellungen eintragen ›</div>`;
   if (!all.length) {
     html += `<div class="card empty"><p style="font-size:1.05rem;color:var(--ink);font-weight:600">Noch keine Reisen</p><p>Lege eine Reise mit Name, Ziel und Datum an. Belege fotografierst du direkt dazu – Excel-Listen und PDF entstehen daraus automatisch.</p></div>`;
@@ -186,6 +195,8 @@ function renderList() {
   $('#fabTrip').onclick = () => newTripDialog();
   $('#fabBeleg').onclick = () => pickFiles(null);
   if ($('#goSettings')) $('#goSettings').onclick = () => go('#/settings');
+  if ($('#dueBtn')) $('#dueBtn').onclick = () => runBackup(true);
+  if ($('#dueFile')) $('#dueFile').onclick = backupExport;
 }
 
 const personSelect = (id, sel) => kollegen().length ? `<label class="f"><span>für</span><select id="${id}"><option value="">Mich (${h(S.settings.mitarbeiter || 'eigene Daten')})</option>${kollegen().map((k) => `<option value="${k.id}" ${sel === k.id ? 'selected' : ''}>${h(k.name)}</option>`).join('')}</select></label>` : '';
@@ -847,22 +858,46 @@ async function renderSettings() {
   <div class="card"><h2>Excel-Vorlage</h2>
     <p class="hint">${own ? '✓ Eigene Vorlage geladen.' : 'Es wird die mitgelieferte Vorlage verwendet.'} Die Werte werden direkt in die Original-Vorlage geschrieben, Formeln rechnen in Excel.</p>
     <div class="btn-row"><button class="btn" id="tplLoad">Vorlage laden (.xlsx)</button>${own ? '<button class="btn" id="tplReset">Mitgelieferte verwenden</button>' : ''}</div></div>
-  <div class="card"><h2>Datensicherung</h2>
-    <p class="hint">Alle Daten liegen nur auf diesem Gerät im Browser${est ? ` (${est})` : ''}. Regelmäßig sichern – z. B. vor dem Löschen der Browserdaten oder für ein anderes Gerät.</p>
-    <div class="btn-row"><button class="btn" id="bkExp">Alles sichern</button><button class="btn" id="stExp">Einstellungen + Kollegen</button><button class="btn" id="kExp">Nur Kollegen</button></div>
-    <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="bkImp">Datei importieren …</button></div>
-    <p class="hint" style="margin-top:8px">Import erkennt automatisch: komplette Sicherung, Einstellungen + Kollegen, Kollegenliste oder weitergegebenen Vorgang.</p></div>
+  <div class="card"><h2>Sicherung</h2>
+    <p class="hint">Alle Daten liegen nur auf diesem Gerät${est ? ` (${est})` : ''}. Gesichert wird in dein eigenes Cloud-Konto oder als Datei – es gibt keinen Server der App.</p>
+    <p style="margin:0 0 10px">Letzte Sicherung: <b>${st.lastBackup ? new Date(st.lastBackup).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'noch nie'}</b></p>
+    <label class="f"><span>Sicherungsziel</span><select id="bProv"><option value="none">Nur Datei (manuell)</option><option value="google" ${googleId() ? '' : 'disabled'}>Google Drive${googleId() ? '' : ' (nicht eingerichtet)'}</option><option value="dropbox" ${dropboxKey() ? '' : 'disabled'}>Dropbox${dropboxKey() ? '' : ' (nicht eingerichtet)'}</option></select></label>
+    ${cloudProvider() !== 'none' ? `<p style="margin:0 0 10px">${cloudConnected() ? '✅ Verbunden mit' : '⚪ Nicht verbunden:'} ${CLOUD_NAMES[cloudProvider()]}</p>
+      <div class="btn-row">${cloudConnected() ? '<button class="btn primary" id="bNow">☁ Jetzt sichern</button><button class="btn" id="bRest">⬇ Aus Cloud wiederherstellen</button><button class="btn small" id="bDisc">Trennen</button>' : '<button class="btn primary" id="bConn">Verbinden</button>'}</div>
+      <label class="check"><input type="checkbox" id="bAuto" ${st.autoBackup ? 'checked' : ''}> Automatisch sichern beim Öffnen, wenn die letzte Sicherung älter als 24 h ist</label>
+      <p class="hint">${cloudProvider() === 'dropbox' ? 'Gespeichert wird im Dropbox-Ordner „Apps/…“ dieser App; sie sieht nur diesen Ordner.' : 'Gespeichert wird im Drive-Ordner „Reisekosten-Backup“; die App sieht nur selbst angelegte Dateien. Google verlangt pro Sitzung einen Klick – ist eine Sicherung fällig, erscheint ein Hinweis auf der Startseite.'} Es bleiben die letzten 10 Sicherungen erhalten. Anmeldedaten werden nicht mitgesichert.</p>` : ''}
+    <div class="lbl" style="margin-top:12px">Sicherungsdatei</div>
+    <div class="btn-row"><button class="btn" id="bkExp">⬇ Sicherungsdatei speichern</button><button class="btn" id="bkImp">⬆ Datei einspielen …</button></div>
+    <p class="hint" style="margin-top:8px">Eine Sicherung ersetzt beim Einspielen alle Reisen und Belege. Einspielen erkennt außerdem Teil-Dateien (Einstellungen + Kollegen, Kollegenliste, weitergegebener Vorgang) – diese werden ergänzt, nicht ersetzt.</p>
+    <div class="lbl" style="margin-top:12px">Teil-Exporte</div>
+    <div class="btn-row"><button class="btn small" id="stExp">Einstellungen + Kollegen</button><button class="btn small" id="kExp">Nur Kollegen</button></div>
+    <details style="margin-top:12px"><summary class="hint" style="cursor:pointer">Eigene App-Kennungen (für Entwickler)</summary>
+      <label class="f" style="margin-top:8px"><span>Google OAuth Client-ID</span><input type="text" id="gCid" value="${h(st.gClientId)}" placeholder="xxxx.apps.googleusercontent.com"></label>
+      <label class="f"><span>Dropbox App-Key</span><input type="text" id="dKey" value="${h(st.dbxKey)}" placeholder="App-Key"></label>
+      <p class="hint">Bleiben auf diesem Gerät und gehen nicht in Sicherungen.</p></details></div>
   <div class="card"><h2>Pauschalen</h2>
     <table class="sumtbl"><tr><td><b>Land</b></td><td><b>An/Ab · 24 h · Übern.</b></td></tr>${Object.entries(C.LAENDER).map(([l, r]) => `<tr><td>${h(l)}</td><td>${r.b} € · ${r.c} € · ${r.u} €</td></tr>`).join('')}</table>
     <p class="hint">Gelesen aus der Excel-Vorlage (Blätter „Daten“/„Pauschalen“) – neue Länder/Orte kommen mit einer aktualisierten Vorlage automatisch dazu. Abzüge: Frühstück 20 %, Mittag/Abend je 40 % des gesetzlichen 24-h-Satzes (D: 5,60 € / 11,20 €).</p></div>
   <div class="card"><h2>Version</h2>
-    <p style="margin:0 0 10px"><b>Version ${APP_VERSION}</b> · Stand ${APP_DATE}</p>
+    <p style="margin:0 0 10px"><b>Version ${APP_VERSION}</b> · Stand ${APP_DATE} · <a href="datenschutz.html" style="color:var(--accent-ink)">Datenschutz</a></p>
     <div class="btn-row"><button class="btn small" id="chkUpd">Nach Update suchen</button></div></div>`);
   v.addEventListener('input', (e) => { const k = e.target.dataset.s; if (!k) return; st[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.dataset.num !== undefined ? parseNum(e.target.value) : e.target.value; saveSettings(); });
   $('#tplLoad').onclick = () => { $('#fileTemplate').value = ''; $('#fileTemplate').click(); };
   if ($('#tplReset')) $('#tplReset').onclick = async () => { await db.del('kv', 'template'); await loadRates(); renderSettings(); };
   $('#bkExp').onclick = backupExport;
-  $('#stExp').onclick = () => exportJson({ type: 'einstellungen', settings: S.settings }, `reisekosten_einstellungen_${today()}.json`);
+  $('#bProv').value = cloudProvider();
+  $('#bProv').onchange = async (e) => { if (cloudConnected()) await cloudDisconnect(); st.cloud = { ...(st.cloud || {}), provider: e.target.value }; await saveSettings(); renderSettings(); };
+  if ($('#bConn')) $('#bConn').onclick = async () => {
+    try { await cloudConnect(cloudProvider()); toast('Verbunden'); renderSettings(); if (await confirmDlg('Jetzt die erste Sicherung erstellen?', 'Jetzt sichern')) runBackup(true); }
+    catch (err) { toast('Verbindung fehlgeschlagen: ' + err.message); }
+  };
+  if ($('#bNow')) $('#bNow').onclick = () => runBackup(true);
+  if ($('#bRest')) $('#bRest').onclick = cloudRestore;
+  if ($('#bDisc')) $('#bDisc').onclick = async () => { await cloudDisconnect(); renderSettings(); };
+  if ($('#bAuto')) $('#bAuto').onchange = (e) => { st.autoBackup = e.target.checked; saveSettings(); };
+  $('#gCid').onchange = (e) => { st.gClientId = e.target.value.trim(); saveSettings(); renderSettings(); };
+  $('#dKey').onchange = (e) => { st.dbxKey = e.target.value.trim(); saveSettings(); renderSettings(); };
+  $('#stExp').onclick = () => exportJson({ type: 'einstellungen', settings: Object.fromEntries(Object.entries(S.settings).filter(([k]) => !SECRET_KEYS.includes(k))) }, `reisekosten_einstellungen_${today()}.json`);
   $('#kExp').onclick = () => exportJson({ type: 'kollegen', kollegen: kollegen() }, `reisekosten_kollegen_${today()}.json`);
   const renderK = () => {
     $('#kList').innerHTML = kollegen().length ? kollegen().map((k) => `<div class="wk" data-k="${k.id}" style="cursor:pointer"><div class="info"><b>${h(k.name)}</b><small>${h([k.kuerzel, k.kennzeichen].filter(Boolean).join(' · '))}</small></div><span style="color:var(--muted)">›</span></div>`).join('') : '<div class="hint">Noch keine Kollegen.</div>';
@@ -918,8 +953,78 @@ function exportJson(obj, name, share = false) {
   if (share) resultDialog(bytes, name, 'application/json', '<p class="hint">Der Empfänger öffnet die App → Einstellungen → „Datei importieren …“.</p>');
   else download(new Blob([bytes], { type: 'application/json' }), name);
 }
+// ---------------- Sicherung (Konzept aus SmolInv) ----------------
+// Eine Datei = ein Komplettstand inkl. Belegbildern; Wiederherstellen ersetzt den Gerätestand.
+const BACKUP_KEEP = 10;
+const SECRET_KEYS = ['cloud', 'gClientId', 'dbxKey', 'lastBackup', 'autoBackup']; // nicht in die Sicherung
+const DEVICE_KEYS = ['cloud', 'gClientId', 'dbxKey', 'lastBackup', 'autoBackup', 'theme']; // beim Einspielen behalten
+const backupName = () => { const d = new Date(); const z = (n) => String(n).padStart(2, '0'); return `reisekosten-backup-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.json`; };
+const abToB64 = (buf) => blobToB64(new Blob([buf], { type: 'application/octet-stream' }));
+async function backupBlob() {
+  const settings = { ...S.settings }; SECRET_KEYS.forEach((k) => delete settings[k]);
+  const tpl = await db.get('kv', 'template');
+  const data = { app: 'reisekosten', version: 3, type: 'backup', created: new Date().toISOString(), settings, trips: S.trips, receipts: await packReceipts(S.receipts), template: tpl ? await abToB64(tpl) : null };
+  return new Blob([JSON.stringify(data)], { type: 'application/json' });
+}
 async function backupExport() {
-  exportJson({ type: 'backup', settings: S.settings, trips: S.trips, receipts: await packReceipts(S.receipts) }, `reisekosten_sicherung_${today()}.json`);
+  const blob = await backupBlob(); const name = backupName();
+  resultDialog(new Uint8Array(await blob.arrayBuffer()), name, 'application/json', '<p class="hint">Komplettstand mit allen Reisen, Belegen, Einstellungen, Kollegen und eigener Excel-Vorlage.</p>');
+  S.settings.lastBackup = Date.now(); S.backupDue = false; await saveSettings();
+}
+async function restoreFull(data) {
+  const n = `${data.trips?.length || 0} Reisen, ${data.receipts?.length || 0} Belege`;
+  const when = data.created || data.date ? new Date(data.created || data.date).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'unbekannt';
+  if (!(await confirmDlg(`Sicherung vom ${when} (${n}) einspielen? Die Daten auf diesem Gerät werden dabei vollständig ersetzt.`, 'Ersetzen', true))) return false;
+  await db.clear('trips'); await db.clear('receipts');
+  for (const t of data.trips || []) await db.put('trips', t);
+  await importReceipts(data.receipts);
+  const keep = {}; DEVICE_KEYS.forEach((k) => { keep[k] = S.settings[k]; });
+  S.settings = { ...DEFAULTS, ...(data.settings || {}), ...keep }; await saveSettings();
+  if (data.template) await db.put('kv', await (await (await fetch(data.template)).blob()).arrayBuffer(), 'template');
+  await load(); await loadRates(); toast('Sicherung eingespielt'); return true;
+}
+async function runBackup(interactive) {
+  const p = cloudProvider(); const Cl = cloudOf(p);
+  if (!Cl) { if (interactive) toast('Bitte zuerst ein Sicherungsziel wählen'); return false; }
+  try {
+    if (interactive) toast('Sicherung läuft …');
+    await Cl.upload(await backupBlob(), backupName(), interactive);
+    try { const all = await Cl.list(interactive); for (const f of all.slice(BACKUP_KEEP)) await Cl.remove(f.id); } catch { /* Rotation darf scheitern */ }
+    S.settings.lastBackup = Date.now(); S.backupDue = false; await saveSettings();
+    toast(`Gesichert in ${CLOUD_NAMES[p]}`); refreshCurrent(); if (S.route === 'settings') renderSettings(); return true;
+  } catch (e) {
+    if (e.message === 'needs-login') { S.backupDue = true; if (!S.route) renderList(); }
+    else if (interactive) toast('Sicherung fehlgeschlagen: ' + e.message);
+    return false;
+  }
+}
+async function cloudRestore() {
+  const p = cloudProvider(); const Cl = cloudOf(p); if (!Cl) return toast('Bitte zuerst ein Sicherungsziel wählen');
+  let files; try { files = await Cl.list(true); } catch (e) { return toast('Liste nicht abrufbar: ' + e.message); }
+  if (!files.length) return toast('Keine Sicherungen gefunden');
+  dialog(`<h3>Wiederherstellen aus ${CLOUD_NAMES[p]}</h3><p class="hint">Neueste zuerst. Beim Einspielen werden die Daten auf diesem Gerät ersetzt.</p>
+    ${files.map((f, i) => `<div class="wk"><div class="info"><b>${new Date(f.date).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</b><small>${(f.size / 1048576).toFixed(1).replace('.', ',')} MB</small></div><button type="button" class="btn small" data-rf="${i}">Einspielen</button></div>`).join('')}
+    <div class="btn-row end" style="margin-top:10px"><button class="btn" type="button" data-close>Schließen</button></div>`, () => {
+    $$('[data-rf]').forEach((b) => (b.onclick = async () => {
+      b.innerHTML = '<span class="spin"></span>';
+      try { const d = await Cl.download(files[+b.dataset.rf].id); closeDialog(); if (d.app !== 'reisekosten') throw new Error('Keine Sicherung dieser App'); if (await restoreFull(d)) go('#/'); }
+      catch (e) { toast('Fehler: ' + e.message); b.textContent = 'Einspielen'; }
+    }));
+  });
+}
+async function autoBackupCheck() {
+  if (!S.settings.autoBackup || !cloudConnected() || !S.trips.length) return;
+  if (S.settings.lastBackup && Date.now() - S.settings.lastBackup < 864e5) return;
+  await runBackup(false);
+}
+// Hinweis auf der Startseite: Cloud braucht Klick (Google) oder Datei-Sicherung länger als 7 Tage her
+function backupHint() {
+  if (!S.trips.length) return '';
+  if (S.backupDue) return `<div class="banner ok-b"><span>☁ Sicherung fällig (${CLOUD_NAMES[cloudProvider()] || ''})</span><button class="btn small" id="dueBtn">Jetzt sichern</button></div>`;
+  if (cloudConnected()) return '';
+  const age = S.settings.lastBackup ? Math.floor((Date.now() - S.settings.lastBackup) / 864e5) : null;
+  if (age !== null && age < 7) return '';
+  return `<div class="banner ok-b"><span>💾 ${age === null ? 'Noch keine Sicherung' : `Letzte Sicherung vor ${age} Tagen`}</span><button class="btn small" id="dueFile">Sichern</button></div>`;
 }
 // Folgewochen / Serie: Vorgang wöchentlich wiederholen, optional für mehrere Personen
 function seriesDialog(g) {
@@ -1018,7 +1123,8 @@ $('#fileImport').addEventListener('change', async (e) => {
       const ks = data.settings?.kollegen || [];
       if (!(await confirmDlg(`Einstellungen (Name „${data.settings?.mitarbeiter || '–'}“, Kürzel, Firma, Standards) und ${ks.length} Kollegen übernehmen?`, 'Übernehmen'))) return;
       const keep = kollegen();
-      S.settings = { ...DEFAULTS, ...S.settings, ...data.settings, kollegen: keep };
+      const dev = {}; DEVICE_KEYS.forEach((k) => { dev[k] = S.settings[k]; });
+      S.settings = { ...DEFAULTS, ...S.settings, ...data.settings, ...dev, kollegen: keep };
       mergeKollegen(ks); await saveSettings(); toast('Einstellungen übernommen');
     } else if (type === 'vorgang') {
       const p = data.person || {}; const t0 = data.trips?.[0];
@@ -1032,11 +1138,7 @@ $('#fileImport').addEventListener('change', async (e) => {
       for (const t of data.trips) { t.mitarbeiterId = mid; await db.put('trips', t); }
       await importReceipts(data.receipts); toast('Vorgang übernommen');
     } else {
-      if (!(await confirmDlg(`${data.trips.length} Reisen und ${data.receipts.length} Belege übernehmen? Gleiche Einträge werden überschrieben.`, 'Übernehmen'))) return;
-      for (const t of data.trips) await db.put('trips', t);
-      await importReceipts(data.receipts);
-      if (data.settings) { const ks = data.settings.kollegen; if (!S.settings.mitarbeiter) S.settings = { ...S.settings, ...data.settings, kollegen: kollegen() }; mergeKollegen(ks); await saveSettings(); }
-      toast('Wiederhergestellt');
+      if (!(await restoreFull(data))) return;
     }
     await load(); go(location.hash.includes('settings') && type !== 'vorgang' && type !== 'backup' ? '#/settings' : '#/');
   } catch (err) { console.error(err); toast('Import fehlgeschlagen: ' + err.message); }
@@ -1059,11 +1161,13 @@ async function loadRates() {
 }
 (async () => {
   await load();
+  initCloud({ get: () => S.settings, save: saveSettings, askText });
   applyTheme();
   await loadRates();
   // hängengebliebene Erkennungen (App während Erkennung geschlossen)
   for (const r of S.receipts) if (r.status === 'processing') { r.status = 'check'; await db.put('receipts', r); }
   render();
+  setTimeout(autoBackupCheck, 3000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     const hadController = !!navigator.serviceWorker.controller;
     let reloaded = false;

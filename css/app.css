@@ -152,3 +152,4 @@ html[data-theme="dark"] .preview, html[data-theme="dark"] .rc .th img { filter: 
 .sumtbl.stat td { padding: 5px 4px; text-align: right; white-space: nowrap; }
 .sumtbl.stat td:first-child { text-align: left; padding-left: 0; }
 .sumtbl.stat tr:first-child td { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.banner.ok-b { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: var(--accent-2); color: var(--accent-ink); cursor: default; }

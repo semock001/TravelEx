@@ -41,8 +41,26 @@ Reisen über ein Wochenende hinaus werden automatisch auf mehrere KW-Blätter ve
 2. *Settings → Pages → Deploy from a branch → main / root*.
 3. Die Seite öffnen, auf dem Handy „Zum Startbildschirm hinzufügen“ – die App funktioniert danach auch offline.
 
-**Datenschutz:** Alle Reisen und Belege bleiben lokal im Browser des jeweiligen Geräts (IndexedDB), es wird nichts hochgeladen.
-Über *Einstellungen → Sichern* lässt sich eine Sicherungsdatei erzeugen (z. B. für ein anderes Gerät).
+**Datenschutz:** Alle Reisen und Belege bleiben lokal im Browser des jeweiligen Geräts (IndexedDB). Siehe `datenschutz.html`.
+
+## Sicherung (Konzept aus SmolInv)
+- **Ziele:** Sicherungsdatei (immer) sowie optional Google Drive (Scope `drive.file`, Ordner „Reisekosten-Backup“) oder Dropbox (Zugriffstyp „App folder“, PKCE ohne App-Secret).
+- **Format:** eine JSON-Datei = Komplettstand inkl. Belegbilder und eigener Excel-Vorlage, Name `reisekosten-backup-JJJJ-MM-TT-HHMMSS.json`. Wiederherstellen **ersetzt** Reisen und Belege; geräteeigene Werte (Cloud-Verbindung, App-Kennungen, Design, letzte Sicherung) bleiben. Anmeldedaten und Kennungen werden nie mitgesichert.
+- **Abläufe:** Auto-Sicherung höchstens 1× täglich, 3 s nach dem Öffnen (Dropbox still im Hintergrund, Google zeigt den Hinweis „Sicherung fällig“). In der Cloud bleiben die 10 neuesten Dateien. Ohne Cloud erinnert die Startseite, wenn die letzte Datei-Sicherung älter als 7 Tage ist.
+- **Teil-Dateien** (Einstellungen + Kollegen, Kollegenliste, weitergegebener Vorgang) werden beim Einspielen ergänzt, nicht ersetzt.
+
+### Einrichtung Google Drive (einmalig, ca. 10 min)
+1. Google Cloud Console → Projekt anlegen → *Google Drive API* aktivieren.
+2. OAuth-Zustimmungsbildschirm: App-Name „Reisekosten“, Support-E-Mail, Scope `.../auth/drive.file`, Datenschutz-URL `https://semock001.github.io/TravelEx/datenschutz.html`.
+3. Anmeldedaten → OAuth-Client-ID → Typ „Webanwendung“, autorisierter JavaScript-Ursprung `https://semock001.github.io`.
+4. Im Testmodus die Google-Konten der Nutzer als Tester eintragen, sonst App veröffentlichen (`drive.file` ist nicht sensibel).
+5. Client-ID in `js/config.js` → `googleClientId` eintragen.
+
+### Einrichtung Dropbox (einmalig, ca. 5 min)
+1. Dropbox App Console → „Scoped access“, Zugriffstyp „App folder“, Name z. B. „Reisekosten“ (= Ordner unter `/Apps`).
+2. Permissions: `files.content.read` und `files.content.write`.
+3. Settings: „Allow public clients (Implicit Grant & PKCE)“ einschalten.
+4. App-Key in `js/config.js` → `dropboxAppKey` eintragen. Für mehr als die Entwicklungs-Nutzerzahl „Apply for production“.
 
 Die mitgelieferte `vorlage.xlsx` ist die Firmenvorlage **ohne** Mitarbeiterliste und Namen. Wer lieber die
 Originalvorlage nutzt, lädt sie unter *Einstellungen → Excel-Vorlage* (bleibt nur auf dem Gerät).

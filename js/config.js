@@ -4,5 +4,5 @@
 // Leer = Anbieter in der App ausgegraut. Zum Testen können eigene Kennungen in den Einstellungen eingetragen werden.
 export const CONFIG = {
   googleClientId: '',
-  dropboxAppKey: '',
+  dropboxAppKey: 'e5c7teistskhvn3', // Dropbox-App „TravelEx“ (App folder)
 };

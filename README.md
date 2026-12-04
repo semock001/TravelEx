@@ -57,7 +57,7 @@ Reisen über ein Wochenende hinaus werden automatisch auf mehrere KW-Blätter ve
 5. Client-ID in `js/config.js` → `googleClientId` eintragen.
 
 ### Einrichtung Dropbox (einmalig, ca. 5 min)
-1. Dropbox App Console → „Scoped access“, Zugriffstyp „App folder“, Name z. B. „Reisekosten“ (= Ordner unter `/Apps`).
+1. Dropbox App Console → „Scoped access“, Zugriffstyp „App folder“, Name „TravelEx“ (= Ordner `/Apps/TravelEx`).
 2. Permissions: `files.content.read` und `files.content.write`.
 3. Settings: „Allow public clients (Implicit Grant & PKCE)“ einschalten.
 4. App-Key in `js/config.js` → `dropboxAppKey` eintragen. Für mehr als die Entwicklungs-Nutzerzahl „Apply for production“.

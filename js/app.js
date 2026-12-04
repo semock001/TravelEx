@@ -14,7 +14,7 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '2.2';
+export const APP_VERSION = '2.3';
 export const APP_DATE = '04.12.2026';
 const DEFAULTS = { cloud: { provider: 'none' }, gClientId: '', dbxKey: '', lastBackup: null, autoBackup: true, theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
@@ -865,7 +865,7 @@ async function renderSettings() {
     ${cloudProvider() !== 'none' ? `<p style="margin:0 0 10px">${cloudConnected() ? '✅ Verbunden mit' : '⚪ Nicht verbunden:'} ${CLOUD_NAMES[cloudProvider()]}</p>
       <div class="btn-row">${cloudConnected() ? '<button class="btn primary" id="bNow">☁ Jetzt sichern</button><button class="btn" id="bRest">⬇ Aus Cloud wiederherstellen</button><button class="btn small" id="bDisc">Trennen</button>' : '<button class="btn primary" id="bConn">Verbinden</button>'}</div>
       <label class="check"><input type="checkbox" id="bAuto" ${st.autoBackup ? 'checked' : ''}> Automatisch sichern beim Öffnen, wenn die letzte Sicherung älter als 24 h ist</label>
-      <p class="hint">${cloudProvider() === 'dropbox' ? 'Gespeichert wird im Dropbox-Ordner „Apps/…“ dieser App; sie sieht nur diesen Ordner.' : 'Gespeichert wird im Drive-Ordner „Reisekosten-Backup“; die App sieht nur selbst angelegte Dateien. Google verlangt pro Sitzung einen Klick – ist eine Sicherung fällig, erscheint ein Hinweis auf der Startseite.'} Es bleiben die letzten 10 Sicherungen erhalten. Anmeldedaten werden nicht mitgesichert.</p>` : ''}
+      <p class="hint">${cloudProvider() === 'dropbox' ? 'Gespeichert wird im Dropbox-Ordner „Apps/TravelEx“; die App sieht nur diesen Ordner.' : 'Gespeichert wird im Drive-Ordner „Reisekosten-Backup“; die App sieht nur selbst angelegte Dateien. Google verlangt pro Sitzung einen Klick – ist eine Sicherung fällig, erscheint ein Hinweis auf der Startseite.'} Es bleiben die letzten 10 Sicherungen erhalten. Anmeldedaten werden nicht mitgesichert.</p>` : ''}
     <div class="lbl" style="margin-top:12px">Sicherungsdatei</div>
     <div class="btn-row"><button class="btn" id="bkExp">⬇ Sicherungsdatei speichern</button><button class="btn" id="bkImp">⬆ Datei einspielen …</button></div>
     <p class="hint" style="margin-top:8px">Eine Sicherung ersetzt beim Einspielen alle Reisen und Belege. Einspielen erkennt außerdem Teil-Dateien (Einstellungen + Kollegen, Kollegenliste, weitergegebener Vorgang) – diese werden ergänzt, nicht ersetzt.</p>

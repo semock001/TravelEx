@@ -60,10 +60,14 @@ export function receiptDate(trip, rc) {
 }
 
 // Alle Wochen (Montage), die für eine Reise ein Blatt brauchen
-export function weeksOfTrip(trip, receipts = []) {
+// ctx: { prev, next } = angrenzende Abschnitte desselben Vorgangs (Zwischenstopp).
+// Ein Tag, an dem der nächste Abschnitt beginnt, gehört zum nächsten Abschnitt (Land, das vor 24 Uhr erreicht wird).
+export const skipsEnd = (trip, ctx = {}) => !!(ctx.next && ctx.next.von === trip.bis);
+export function weeksOfTrip(trip, receipts = [], ctx = {}) {
   const set = new Set();
   if (trip.von && trip.bis && trip.reisetage !== false) {
-    for (let d = trip.von; d <= trip.bis; d = addDays(d, 1)) set.add(mondayOf(d));
+    const last = skipsEnd(trip, ctx) ? addDays(trip.bis, -1) : trip.bis;
+    for (let d = trip.von; d <= last; d = addDays(d, 1)) set.add(mondayOf(d));
   }
   if (trip.von) set.add(mondayOf(trip.von));
   if (trip.vorschussWoche && (Number(trip.vorschussBank) || Number(trip.vorschussKasse))) set.add(trip.vorschussWoche);
@@ -72,19 +76,21 @@ export function weeksOfTrip(trip, receipts = []) {
 }
 
 // Ein Wochenblatt berechnen
-export function computeWeek(trip, receipts, monday, settings = {}) {
+export function computeWeek(trip, receipts, monday, settings = {}, ctx = {}) {
   const land = trip.land || settings.land || 'D';
   const R = LAENDER[land] || LAENDER.D;
   const kmRate = Number(settings.kmRate ?? 0.30);
   const firstWeek = mondayOf(trip.von || monday) === monday;
   const multi = isMultiDay(trip);
   const travel = trip.reisetage !== false && trip.von && trip.bis;
+  const skipEnd = skipsEnd(trip, ctx);
+  const prev = ctx.prev && ctx.prev.bis === trip.von ? ctx.prev : null;
 
   const days = [];
   for (let i = 0; i < 7; i++) {
     const date = addDays(monday, i);
     const day = { date, inTrip: false, von: null, bis: null, x: false, spesen: 0, gesetzl: 0, pausch: 0, abzug: 0, abzugInfo: [] };
-    if (travel && date >= trip.von && date <= trip.bis) {
+    if (travel && date >= trip.von && date <= trip.bis && !(skipEnd && date === trip.bis)) {
       day.inTrip = true;
       const isStart = date === trip.von, isEnd = date === trip.bis;
       day.von = isStart ? timeToFrac(trip.vonZeit || '00:00') : 0;
@@ -98,7 +104,8 @@ export function computeWeek(trip, receipts, monday, settings = {}) {
       if (day.spesen > 0) {
         let abz = 0;
         if (multi && trip.fruehstueck && !isStart) { abz += 0.2 * R.g24; day.abzugInfo.push('Frühstück'); }
-        const meal = (trip.mahlzeiten || []).find((m) => m.datum === date);
+        else if (isStart && prev && isMultiDay(prev) && prev.fruehstueck) { abz += 0.2 * R.g24; day.abzugInfo.push('Frühstück'); }
+        const meal = (trip.mahlzeiten || []).find((m) => m.datum === date) || (isStart && prev ? (prev.mahlzeiten || []).find((m) => m.datum === date) : null);
         if (meal?.mittag) { abz += 0.4 * R.g24; day.abzugInfo.push('Mittag'); }
         if (meal?.abend) { abz += 0.4 * R.g24; day.abzugInfo.push('Abend'); }
         day.abzug = r2(Math.min(abz, day.spesen));
@@ -185,15 +192,15 @@ export function computeWeek(trip, receipts, monday, settings = {}) {
   t.saldoText = t.saldo > 0 ? `an ${firma} zu zahlen` : 'an Mitarbeiter zu zahlen';
 
   return {
-    tripId: trip.id, tripName: trip.name || '', nach: trip.nach || '', monday, kw: isoWeek(monday), land,
+    tripId: trip.id, groupId: trip.groupId || trip.id, multiLeg: !!(ctx.prev || ctx.next || ctx.multi), tripName: trip.name || '', nach: trip.nach || '', monday, kw: isoWeek(monday), land,
     mitarbeiter: settings.mitarbeiter || '', firma, days, vorschuss, einkauf, hotel, fahrzeuge, kmp, totals: t,
     receipts: wr.sort((a, b) => receiptDate(trip, a).localeCompare(receiptDate(trip, b))),
     overflowFahrzeuge: fahrzeuge.length > 2,
   };
 }
 
-export function computeTrip(trip, receipts, settings) {
-  return weeksOfTrip(trip, receipts).map((m) => computeWeek(trip, receipts, m, settings));
+export function computeTrip(trip, receipts, settings, ctx = {}) {
+  return weeksOfTrip(trip, receipts, ctx).map((m) => computeWeek(trip, receipts, m, settings, ctx));
 }
 
 // Kategorie-Bezeichnung mit eingesetztem Firmennamen
@@ -211,5 +218,6 @@ export function slug(s) {
 
 export function sheetFileBase(sheet, settings) {
   const k = (settings.kuerzel || 'rk').toLowerCase();
-  return `${k}_${sheet.monday.replace(/-/g, '')}_${slug(sheet.tripName)}`;
+  const nach = sheet.multiLeg && sheet.nach && slug(sheet.nach) !== slug(sheet.tripName) ? '_' + slug(sheet.nach) : '';
+  return `${k}_${sheet.monday.replace(/-/g, '')}_${slug(sheet.tripName)}${nach}`;
 }

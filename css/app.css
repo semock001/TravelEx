@@ -21,10 +21,10 @@ main { max-width: 760px; margin: 0 auto; padding: 12px; }
 .card h2 .spacer { flex: 1; }
 
 .trip { display: block; width: 100%; text-align: left; border: 0; cursor: pointer; }
-.trip .row1 { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-.trip .name { font-weight: 650; font-size: 1.05rem; }
-.trip .sum { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.trip .meta { color: var(--muted); font-size: .88rem; margin-top: 3px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.trip .row1, .group .row1 { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.trip .name, .group .name { font-weight: 650; font-size: 1.05rem; }
+.trip .sum, .group .sum { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trip .meta, .group .meta { color: var(--muted); font-size: .88rem; margin-top: 3px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--accent-2); color: var(--accent); font-size: .78rem; font-weight: 600; }
 .chip.warn { background: var(--warn-bg); color: var(--warn); }
 .chip.ok { background: #e5f4e8; color: var(--ok); }
@@ -116,3 +116,14 @@ dialog h3 { margin: 0 0 12px; font-size: 1.1rem; }
 @media (min-width: 640px) { main { padding: 20px; } }
 
 .ortland { display: grid; grid-template-columns: 1fr minmax(110px, 38%); gap: 0 10px; }
+.card.group .legs { margin-top: 10px; border-top: 1px solid var(--line); }
+.leg { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 9px 0; cursor: pointer; }
+.leg small { color: var(--muted); font-weight: 600; margin-left: 4px; }
+.leg .ld { grid-column: 1; color: var(--muted); font-size: .85rem; }
+.leg .sum { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-size: .95rem; }
+.legnav { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; }
+.legnav button { flex: 1 0 auto; border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 8px 12px; font-weight: 650; text-align: left; cursor: pointer; color: var(--ink); }
+.legnav button small { display: block; font-weight: 500; color: var(--muted); font-size: .78rem; }
+.legnav button.on { border-color: var(--accent); background: var(--accent-2); color: var(--accent); }
+.xg { margin-top: 10px; }
+.xgh { min-height: 36px; gap: 8px; flex-wrap: wrap; }

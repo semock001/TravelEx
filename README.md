@@ -11,7 +11,9 @@ die gewohnten Excel-Listen (eine pro Vorgang und Woche) und ein PDF zur Abgabe, 
 4. **Belege**: Foto, Datei/PDF oder manuell. Datum, Betrag, Händler und Art werden automatisch erkannt (läuft komplett auf dem Gerät). Nicht Erkanntes wird mit „prüfen“ markiert.
    **📷 Beleg** auf der Startseite ordnet den Beleg anhand des Datums der passenden Reise zu.
 5. **⇩ Abrechnung erstellen**: beliebige Wochen auswählen, dann **PDF** (Belege an/abwählbar) oder **Excel-Listen** (mehrere als ZIP). Abgegebene Wochen werden markiert.
-6. **⧉ Folgewoche anlegen** kopiert eine Reise um eine Woche weiter.
+6. **⧉ Folgewoche anlegen** kopiert eine Reise (bzw. den ganzen Vorgang) um eine Woche weiter.
+7. **Zwischenstopps:** In der Reise unter *Vorgang* → „＋ Zwischenstopp / Abschnitt“ oder „⛓ Mit Reise verbinden“. Alle Abschnitte bilden einen Vorgang mit gemeinsamer Summe und Export („PDF/Excel Vorgang“). Der Tag des Wechsels zählt zum späteren Abschnitt (Land, das vor 24 Uhr erreicht wird); ein Frühstücksabzug des Vortags-Hotels wird dorthin übernommen. Pro Abschnitt und Woche entsteht ein Excel-Blatt, weil jedes Blatt nur ein Land kennt.
+8. **Kollegen:** Unter *Einstellungen → Kollegen* anlegen; bei neuen Reisen „für“ wählen. Export nutzt Name und Kürzel des Kollegen. „↗ Weitergeben“ erzeugt eine Datei mit Vorgang und Belegen, die der Kollege über *Datei importieren …* übernimmt. Kollegenliste und Einstellungen lassen sich separat oder zusammen sichern und importieren.
 
 ## Zuordnung in der Excel-Liste
 | App | Excel |

@@ -13,9 +13,9 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '1.8';
+export const APP_VERSION = '1.9';
 export const APP_DATE = '04.12.2026';
-const DEFAULTS = { mitarbeiter: '', firmenname: '', kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
+const DEFAULTS = { mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
 
 // ---------------- Daten ----------------
@@ -28,6 +28,21 @@ const saveSettings = () => db.put('kv', S.settings, 'settings');
 const tripById = (id) => S.trips.find((t) => t.id === id);
 const receiptsOf = (id) => S.receipts.filter((r) => r.tripId === id);
 const sortedTrips = () => [...S.trips].sort((a, b) => (b.von || '').localeCompare(a.von || '') || (b.created || 0) - (a.created || 0));
+// Vorgang = Gruppe von Abschnitten (Zwischenstopps); ohne groupId ist die Reise ihr eigener Vorgang
+const gid = (t) => t.groupId || t.id;
+const legsOf = (g) => S.trips.filter((t) => gid(t) === g).sort((a, b) => (a.von || '').localeCompare(b.von || '') || (a.created || 0) - (b.created || 0));
+function ctxOf(t) { const legs = legsOf(gid(t)); const i = legs.indexOf(t); return { prev: legs[i - 1] || null, next: legs[i + 1] || null, multi: legs.length > 1 }; }
+const kollegen = () => S.settings.kollegen || [];
+const personOf = (t) => (t.mitarbeiterId ? kollegen().find((k) => k.id === t.mitarbeiterId) : null);
+function settingsFor(t) { const p = personOf(t); return p ? { ...S.settings, mitarbeiter: p.name, kuerzel: p.kuerzel || S.settings.kuerzel } : S.settings; }
+const personLabel = (t) => { const p = personOf(t); return p ? (p.kuerzel || p.name.split(',')[0]) : ''; };
+const sheetsOfTrip = (t) => C.computeTrip(t, receiptsOf(t.id), settingsFor(t), ctxOf(t));
+const sheetOf = (t, monday) => C.computeWeek(t, receiptsOf(t.id), monday, settingsFor(t), ctxOf(t));
+const weeksOf = (t) => C.weeksOfTrip(t, receiptsOf(t.id), ctxOf(t));
+function groupsSorted() {
+  const ids = [...new Set(S.trips.map(gid))];
+  return ids.map((g) => legsOf(g)).sort((a, b) => (b[0].von || '').localeCompare(a[0].von || '') || (b[0].created || 0) - (a[0].created || 0));
+}
 const saveTimers = {};
 function saveTrip(t, delay = 300) { clearTimeout(saveTimers[t.id]); saveTimers[t.id] = setTimeout(() => db.put('trips', t), delay); }
 async function saveReceipt(r) { const i = S.receipts.findIndex((x) => x.id === r.id); if (i >= 0) S.receipts[i] = r; else S.receipts.push(r); await db.put('receipts', r); }
@@ -105,42 +120,57 @@ function render() {
 }
 
 // ---------------- Liste ----------------
-function tripSaldo(t) { return C.r2(C.computeTrip(t, receiptsOf(t.id), S.settings).reduce((s, w) => s + w.totals.saldo, 0)); }
-function dateRange(t) {
-  if (!t.von) return '';
-  if (t.bis && t.bis !== t.von) return `${wdOf(t.von)} ${C.fmtDate(t.von, t.von.slice(0, 4) !== t.bis.slice(0, 4))} – ${wdOf(t.bis)} ${C.fmtDate(t.bis)}`;
-  return `${wdOf(t.von)} ${C.fmtDate(t.von)}`;
+function tripSaldo(t) { return C.r2(sheetsOfTrip(t).reduce((s, w) => s + w.totals.saldo, 0)); }
+const groupSaldo = (legs) => C.r2(legs.reduce((s, t) => s + tripSaldo(t), 0));
+function dateRange(von, bis) {
+  if (!von) return '';
+  if (bis && bis !== von) return `${wdOf(von)} ${C.fmtDate(von, von.slice(0, 4) !== bis.slice(0, 4))} – ${wdOf(bis)} ${C.fmtDate(bis)}`;
+  return `${wdOf(von)} ${C.fmtDate(von)}`;
 }
+const saldoHtml = (v) => `<span class="sum" ${v > 0 ? 'style="color:#e00000"' : ''}>${v > 0 ? '-' : ''}${C.fmtEur(Math.abs(v))}</span>`;
 
 function renderList() {
   setHeader('Reisekosten', false);
-  const trips = sortedTrips();
+  const groups = groupsSorted();
   let html = '';
   if (!S.settings.mitarbeiter) html += `<div class="banner" id="goSettings">Bitte zuerst einmal deinen Namen (wie in der Excel-Liste) in den Einstellungen eintragen ›</div>`;
-  if (!trips.length) {
+  if (!groups.length) {
     html += `<div class="card empty"><p style="font-size:1.05rem;color:var(--ink);font-weight:600">Noch keine Reisen</p><p>Lege eine Reise mit Name, Ziel und Datum an. Belege fotografierst du direkt dazu – Excel-Listen und PDF entstehen daraus automatisch.</p></div>`;
   }
   let month = '';
-  for (const t of trips) {
+  for (const legs of groups) {
+    const t = legs[0]; const last = legs[legs.length - 1];
     const m = t.von ? new Date(C.toUTC(t.von)).toLocaleDateString('de-DE', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : '';
     if (m !== month) { month = m; html += `<div class="month">${h(m)}</div>`; }
-    const rcs = receiptsOf(t.id); const check = rcs.filter((r) => r.status === 'check' || r.status === 'processing').length;
-    const weeks = C.weeksOfTrip(t, rcs); const done = weeks.filter((w) => t.exported?.[w]).length;
-    html += `<button class="card trip" data-id="${t.id}">
-      <div class="row1"><span class="name">${h(t.name || 'Ohne Namen')}</span><span class="sum" ${tripSaldo(t) > 0 ? 'style="color:#e00000"' : ''}>${tripSaldo(t) > 0 ? '-' : ''}${C.fmtEur(Math.abs(tripSaldo(t)))}</span></div>
-      <div class="meta"><span>${h(dateRange(t))}</span>${t.nach && t.nach !== t.name ? `<span>→ ${h(t.nach)}</span>` : ''}
-        ${weeks.map((w) => `<span class="chip ${t.exported?.[w] ? 'ok' : 'grey'}">KW ${C.isoWeek(w)}${t.exported?.[w] ? ' ✓' : ''}</span>`).join('')}
+    const rcs = legs.flatMap((l) => receiptsOf(l.id)); const check = rcs.filter((r) => r.status === 'check' || r.status === 'processing').length;
+    const wk = new Map(); legs.forEach((l) => weeksOf(l).forEach((w) => wk.set(w, (wk.get(w) ?? true) && !!l.exported?.[w])));
+    const weeks = [...wk.keys()].sort();
+    const pl = personLabel(t);
+    const chips = `${pl ? `<span class="chip">👤 ${h(pl)}</span>` : ''}${weeks.map((w) => `<span class="chip ${wk.get(w) ? 'ok' : 'grey'}">KW ${C.isoWeek(w)}${wk.get(w) ? ' ✓' : ''}</span>`).join('')}
         ${rcs.length ? `<span class="chip">${rcs.length} Beleg${rcs.length > 1 ? 'e' : ''}</span>` : ''}
-        ${check ? `<span class="chip warn">${check} prüfen</span>` : ''}
-        ${done && done === weeks.length ? '' : ''}</div></button>`;
+        ${check ? `<span class="chip warn">${check} prüfen</span>` : ''}`;
+    if (legs.length === 1) {
+      html += `<button class="card trip" data-id="${t.id}">
+      <div class="row1"><span class="name">${h(t.name || 'Ohne Namen')}</span>${saldoHtml(tripSaldo(t))}</div>
+      <div class="meta"><span>${h(dateRange(t.von, t.bis))}</span>${t.nach && t.nach !== t.name ? `<span>→ ${h(t.nach)}</span>` : ''}${chips}</div></button>`;
+    } else {
+      html += `<div class="card group">
+      <div class="row1"><span class="name">${h(t.name || 'Ohne Namen')} <span class="chip grey">${legs.length} Abschnitte</span></span>${saldoHtml(groupSaldo(legs))}</div>
+      <div class="meta"><span>${h(dateRange(t.von, last.bis))}</span>${chips}</div>
+      <div class="legs">${legs.map((l) => `<button class="leg" data-id="${l.id}"><span>→ ${h(l.nach || l.name)} <small>${h(l.land)}</small></span><span class="ld">${h(dateRange(l.von, l.bis))}</span>${saldoHtml(tripSaldo(l))}</button>`).join('')}</div>
+      <div class="btn-row" style="margin-top:8px"><button class="btn small" data-gexp="${gid(t)}">⇩ Abrechnung Vorgang</button></div></div>`;
+    }
   }
   html += `<div class="fab-bar"><button class="btn big" id="fabBeleg">📷 Beleg</button><button class="btn big primary" id="fabTrip">＋ Reise</button></div>`;
   freshView(html);
-  $$('.trip').forEach((b) => (b.onclick = () => go('#/trip/' + b.dataset.id)));
+  $$('.trip, .leg').forEach((b) => (b.onclick = () => go('#/trip/' + b.dataset.id)));
+  $$('[data-gexp]').forEach((b) => (b.onclick = () => go('#/export/' + b.dataset.gexp)));
   $('#fabTrip').onclick = () => newTripDialog();
   $('#fabBeleg').onclick = () => pickFiles(null);
   if ($('#goSettings')) $('#goSettings').onclick = () => go('#/settings');
 }
+
+const personSelect = (id, sel) => kollegen().length ? `<label class="f"><span>für</span><select id="${id}"><option value="">Mich (${h(S.settings.mitarbeiter || 'eigene Daten')})</option>${kollegen().map((k) => `<option value="${k.id}" ${sel === k.id ? 'selected' : ''}>${h(k.name)}</option>`).join('')}</select></label>` : '';
 
 // Schnellanlage: nur Name / nach / von / bis
 function newTripDialog() {
@@ -149,6 +179,7 @@ function newTripDialog() {
   dialog(`<h3>Neue Reise</h3>
     <label class="f"><span>Name / Vorgang</span><input type="text" id="nName" list="dlNames" placeholder="z. B. Musterstadt" autocomplete="off"></label>
     <label class="f"><span>nach (Ort)</span><input type="text" id="nNach" list="dlNach" autocomplete="off"></label>
+    ${personSelect('nPerson', '')}
     <div class="grid2"><label class="f"><span>von</span><input type="date" id="nVon" value="${today()}"></label><label class="f"><span>bis</span><input type="date" id="nBis" value="${today()}"></label></div>
     <div class="btn-row" style="margin:-4px 0 14px">
       <button type="button" class="btn small" data-r="${thisMon},${C.addDays(thisMon, 3)}">Diese Woche Mo–Do</button>
@@ -171,7 +202,9 @@ function newTripDialog() {
       if (bis < von) bis = von;
       const prev = sortedTrips().find((t) => t.name === name);
       const base = prev ? { uebernachtung: prev.uebernachtung, hotelName: prev.hotelName, hotelBuchung: prev.hotelBuchung, fruehstueck: prev.fruehstueck, kennzeichen: prev.kennzeichen, land: prev.land, vonZeit: prev.vonZeit, bisZeit: prev.bisZeit } : {};
-      const t = newTrip({ ...base, name, nach: $('#nNach').value.trim() || name, von, bis });
+      const pid = $('#nPerson')?.value || '';
+      const pk = pid ? kollegen().find((k) => k.id === pid) : null;
+      const t = newTrip({ ...base, ...(pk && !prev ? { kennzeichen: pk.kennzeichen || '' } : {}), name, nach: $('#nNach').value.trim() || name, von, bis, mitarbeiterId: pid || undefined });
       S.trips.push(t); await db.put('trips', t); requestPersist();
       closeDialog(); go('#/trip/' + t.id);
     };
@@ -184,6 +217,7 @@ function renderTrip(t) {
   const multi = () => C.isMultiDay(t);
   const laender = Object.keys(C.LAENDER).map((l) => `<option ${l === t.land ? 'selected' : ''}>${h(l)}</option>`).join('');
   const v = freshView(`
+  <div id="legNav"></div>
   <div class="card">
     <h2>Reise</h2>
     <label class="f"><span>Name / Vorgang</span><input type="text" data-k="name" value="${h(t.name)}" list="dlNames" autocomplete="off"></label>
@@ -219,10 +253,20 @@ function renderTrip(t) {
     <div id="rcList"></div>
     <div class="btn-row" style="margin-top:10px"><button class="btn primary" id="rcCam">📷 Foto</button><button class="btn" id="rcFile">📎 Datei / PDF</button><button class="btn" id="rcManual">✎ Manuell</button></div>
   </div>
-  <div class="card"><h2>Abrechnung</h2><div id="weeks"></div></div>
+  <div class="card"><h2>Abrechnung <span class="spacer"></span><span id="gTotal"></span></h2><div id="weeks"></div>
+    <div class="btn-row" id="gExp" style="margin-top:6px"><button class="btn primary small" id="gPdf">PDF Vorgang</button><button class="btn small" id="gXl">Excel Vorgang</button></div></div>
+  <div class="card"><h2>Vorgang</h2>
+    ${personSelect('tPerson', t.mitarbeiterId || '')}
+    <div class="btn-row">
+      <button class="btn small" id="addLeg">＋ Zwischenstopp / Abschnitt</button>
+      <button class="btn small" id="joinLeg">⛓ Mit Reise verbinden</button>
+      <button class="btn small" id="splitLeg" ${ctxOf(t).multi ? '' : 'hidden'}>Aus Vorgang lösen</button>
+      <button class="btn small" id="shareG">↗ Weitergeben</button>
+    </div>
+  </div>
   <div class="btn-row" style="justify-content:space-between;margin:8px 0 20px">
     <button class="btn" id="dupTrip">⧉ Folgewoche anlegen</button>
-    <button class="btn danger" id="delTrip">Reise löschen</button>
+    <button class="btn danger" id="delTrip">${ctxOf(t).multi ? 'Abschnitt löschen' : 'Reise löschen'}</button>
   </div>
   ${datalist('dlNames', hist('name'))}${datalist('dlNach', hist('nach'))}${datalist('dlHotel', hist('hotelName'))}${datalist('dlKz', [...hist('kennzeichen'), S.settings.kennzeichen])}`);
 
@@ -255,8 +299,10 @@ function renderTrip(t) {
     let val = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     if (e.target.dataset.num !== undefined) val = val === '' ? '' : parseNum(val);
     t[k] = val;
+    if (k === 'name') legsOf(gid(t)).forEach((l) => { if (l !== t) { l.name = val; saveTrip(l); } });
     if (k === 'von' && t.bis < t.von) { t.bis = t.von; $('[data-k=bis]').value = t.bis; }
     if (k === 'uebernachtung' || k === 'von' || k === 'bis') refresh(); else { renderWeeks(t); setHeader(t.name || 'Reise', true); }
+    if (k === 'nach' || k === 'von' || k === 'bis') renderLegNav();
     saveTrip(t);
   });
   v.addEventListener('change', (e) => {
@@ -270,6 +316,45 @@ function renderTrip(t) {
     if (mt) { const m = t.mahlzeiten[+mt.closest('.meal').dataset.i]; m[mt.dataset.mt] = !m[mt.dataset.mt]; mt.classList.toggle('on', m[mt.dataset.mt]); saveTrip(t); renderWeeks(t); return; }
     if (e.target.closest('[data-mdel]')) { t.mahlzeiten.splice(+e.target.closest('.meal').dataset.i, 1); renderMeals(); saveTrip(t); renderWeeks(t); }
   });
+  function renderLegNav() {
+    const legs = legsOf(gid(t));
+    $('#legNav').innerHTML = legs.length > 1 ? `<div class="legnav">${legs.map((l, i) => `<button class="${l === t ? 'on' : ''}" data-leg="${l.id}">${i + 1}. ${h(l.nach || l.name)}<small>${C.fmtDate(l.von, false)}–${C.fmtDate(l.bis, false)}</small></button>`).join('')}</div>` : '';
+    $$('[data-leg]').forEach((b) => (b.onclick = () => go('#/trip/' + b.dataset.leg)));
+  }
+  renderLegNav();
+  if ($('#tPerson')) $('#tPerson').onchange = (e) => { legsOf(gid(t)).forEach((l) => { l.mitarbeiterId = e.target.value || undefined; saveTrip(l, 0); }); renderWeeks(t); };
+  $('#addLeg').onclick = async () => {
+    const legs = legsOf(gid(t)); const last = legs[legs.length - 1];
+    const g = gid(t); legs.forEach((l) => { if (!l.groupId) { l.groupId = g; saveTrip(l, 0); } });
+    const n = newTrip({ name: t.name, nach: '', von: last.bis, bis: last.bis, vonZeit: last.bisZeit, bisZeit: S.settings.bisZeit, land: last.land, kennzeichen: last.kennzeichen, uebernachtung: last.uebernachtung, hotelBuchung: last.hotelBuchung, fruehstueck: last.fruehstueck, groupId: g, mitarbeiterId: t.mitarbeiterId });
+    S.trips.push(n); await db.put('trips', n); toast('Abschnitt angelegt – Ort, Land und Datum eintragen'); go('#/trip/' + n.id);
+  };
+  $('#joinLeg').onclick = () => {
+    const mine = gid(t);
+    const others = groupsSorted().filter((ls) => gid(ls[0]) !== mine);
+    if (!others.length) { toast('Keine andere Reise vorhanden'); return; }
+    dialog(`<h3>Mit Reise verbinden</h3><p class="hint">Die gewählte Reise wird Abschnitt dieses Vorgangs (gemeinsame Abrechnung, Tag des Wechsels zählt zum späteren Abschnitt).</p>
+      ${others.map((ls) => `<label class="wk"><input type="radio" name="jg" value="${gid(ls[0])}"><div class="info"><b>${h(ls[0].name)}</b> → ${h(ls.map((l) => l.nach).join(', '))}<small>${h(dateRange(ls[0].von, ls[ls.length - 1].bis))}</small></div></label>`).join('')}
+      <div class="btn-row end" style="margin-top:12px"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" id="jOk">Verbinden</button></div>`, () => {
+      $('#jOk').onclick = async (e) => {
+        e.preventDefault(); const sel = $('input[name=jg]:checked'); if (!sel) return;
+        const legs = legsOf(mine);
+        legs.forEach((l) => { l.groupId = mine; });
+        legsOf(sel.value).forEach((l) => { l.groupId = mine; l.name = t.name; l.mitarbeiterId = t.mitarbeiterId; });
+        for (const l of S.trips.filter((x) => gid(x) === mine)) await db.put('trips', l);
+        closeDialog(); toast('Verbunden'); render();
+      };
+    });
+  };
+  $('#splitLeg').onclick = async () => {
+    const g = gid(t); const rest = legsOf(g).filter((l) => l !== t);
+    t.groupId = undefined; t.id === g && rest.length && rest.forEach((l) => { l.groupId = rest[0].id; });
+    for (const l of [t, ...rest]) await db.put('trips', l);
+    toast('Abschnitt gelöst'); render();
+  };
+  $('#shareG').onclick = () => shareGroup(gid(t));
+  $('#gPdf').onclick = () => exportPdf(groupSel(gid(t)), true);
+  $('#gXl').onclick = () => exportExcel(groupSel(gid(t)));
   $('#addMeal').onclick = () => {
     t.mahlzeiten = t.mahlzeiten || [];
     const used = new Set(t.mahlzeiten.map((m) => m.datum));
@@ -284,32 +369,46 @@ function renderTrip(t) {
     if (!(await confirmDlg(`Reise „${t.name}“${n ? ` mit ${n} Beleg(en)` : ''} löschen?`, 'Löschen', true))) return;
     for (const r of receiptsOf(t.id)) await db.del('receipts', r.id);
     S.receipts = S.receipts.filter((r) => r.tripId !== t.id); S.trips = S.trips.filter((x) => x.id !== t.id);
-    await db.del('trips', t.id); go('#/');
+    await db.del('trips', t.id);
+    const rest = S.trips.filter((x) => x.groupId === t.id || (t.groupId && x.groupId === t.groupId));
+    if (rest.length === 1) { rest[0].groupId = undefined; await db.put('trips', rest[0]); }
+    else if (rest.length && !t.groupId) { const ng = rest[0].id; for (const l of rest) { l.groupId = ng; await db.put('trips', l); } }
+    go(rest.length ? '#/trip/' + legsOf(gid(rest[0]))[0].id : '#/');
   };
   $('#dupTrip').onclick = async () => {
-    const shift = Math.max(7, Math.ceil((C.daysBetween(t.von, t.bis) + 1) / 7) * 7);
-    const n = newTrip({ ...t, id: uid(), created: Date.now(), von: C.addDays(t.von, shift), bis: C.addDays(t.bis, shift), mahlzeiten: [], vorschussBank: '', vorschussKasse: '', privatKm: '', exported: {} });
-    S.trips.push(n); await db.put('trips', n); toast('Folgewoche angelegt'); go('#/trip/' + n.id);
+    const legs = legsOf(gid(t)); const first = legs[0]; const last = legs[legs.length - 1];
+    const shift = Math.max(7, Math.ceil((C.daysBetween(first.von, last.bis) + 1) / 7) * 7);
+    const ng = legs.length > 1 ? uid() : undefined; let firstNew;
+    for (const l of legs) {
+      const n = newTrip({ ...l, id: uid(), created: Date.now(), groupId: ng, von: C.addDays(l.von, shift), bis: C.addDays(l.bis, shift), mahlzeiten: [], vorschussBank: '', vorschussKasse: '', vorschussWoche: '', privatKm: '', exported: {} });
+      S.trips.push(n); await db.put('trips', n); if (l === t || !firstNew) firstNew = l === t ? n : firstNew || n;
+    }
+    toast('Folgewoche angelegt'); go('#/trip/' + firstNew.id);
   };
   refresh(); renderReceipts(t);
 }
 
+const groupSel = (g) => legsOf(g).flatMap((l) => weeksOf(l).map((m) => ({ trip: l, monday: m })));
 function renderWeeks(t) {
   const el = $('#weeks'); if (!el) return;
-  const sheets = C.computeTrip(t, receiptsOf(t.id), S.settings);
-  if (!sheets.length) { el.innerHTML = '<div class="empty">Bitte Datum eintragen.</div>'; return; }
-  el.innerHTML = sheets.map((s) => {
+  const legs = legsOf(gid(t)); const multi = legs.length > 1;
+  const blocks = legs.map((l) => ({ l, sheets: sheetsOfTrip(l) })).filter((b) => b.sheets.length);
+  if (!blocks.length) { el.innerHTML = '<div class="empty">Bitte Datum eintragen.</div>'; return; }
+  const total = C.r2(blocks.reduce((s, b) => s + b.sheets.reduce((x, w) => x + w.totals.saldo, 0), 0));
+  $('#gTotal').innerHTML = multi ? `<span style="text-transform:none;letter-spacing:0;font-size:.95rem;${total > 0 ? 'color:#e00000' : 'color:var(--ink)'}">Vorgang ${total > 0 ? '-' : ''}${C.fmtEur(Math.abs(total))}</span>` : '';
+  $('#gExp').hidden = !multi && blocks[0].sheets.length < 2;
+  el.innerHTML = blocks.map(({ l, sheets }) => `${multi ? `<div class="lbl" style="margin:4px 0 6px;${l === t ? 'color:var(--accent)' : ''}">→ ${h(l.nach || l.name)} · ${h(l.land)}</div>` : ''}` + sheets.map((s) => {
     const tt = s.totals;
     const rows = [['Spesen', tt.spesen], ['Verpflegungsabzug', -tt.abzug], ['Belege', tt.belege], ['Hotel', tt.hotel], ['Fahrzeug', tt.fahrzeug], ['Km-Pauschale', tt.kmp], ['Vorschuss', -tt.vorschuss]].filter((r) => r[1]);
     return `<div style="margin-bottom:14px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>KW ${s.kw}</b><span style="color:var(--muted);font-size:.88rem">${C.fmtDate(s.monday, false)} – ${C.fmtDate(C.addDays(s.monday, 6))}</span>
-      ${t.exported?.[s.monday] ? `<span class="chip ok">abgegeben ${C.fmtDate(t.exported[s.monday], false)}</span>` : ''}</div>
+      ${l.exported?.[s.monday] ? `<span class="chip ok">abgegeben ${C.fmtDate(l.exported[s.monday], false)}</span>` : ''}</div>
       <table class="sumtbl">${rows.map((r) => `<tr><td>${r[0]}</td><td>${C.fmtEur(r[1])}</td></tr>`).join('')}
       <tr class="total"><td>${h(tt.saldoText)}</td><td>${C.fmtEur(Math.abs(tt.saldo))}</td></tr></table>
-      <div class="btn-row" style="margin-top:8px"><button class="btn small" data-xl="${s.monday}">Excel</button><button class="btn small" data-pdf="${s.monday}">PDF</button></div></div>`;
-  }).join('');
-  $$('[data-xl]', el).forEach((b) => (b.onclick = () => exportExcel([{ trip: t, monday: b.dataset.xl }])));
-  $$('[data-pdf]', el).forEach((b) => (b.onclick = () => exportPdf([{ trip: t, monday: b.dataset.pdf }], true)));
+      <div class="btn-row" style="margin-top:8px"><button class="btn small" data-xl="${s.monday}" data-l="${l.id}">Excel</button><button class="btn small" data-pdf="${s.monday}" data-l="${l.id}">PDF</button></div></div>`;
+  }).join('')).join('');
+  $$('[data-xl]', el).forEach((b) => (b.onclick = () => exportExcel([{ trip: tripById(b.dataset.l), monday: b.dataset.xl }])));
+  $$('[data-pdf]', el).forEach((b) => (b.onclick = () => exportPdf([{ trip: tripById(b.dataset.l), monday: b.dataset.pdf }], true)));
 }
 
 function renderReceipts(t) {
@@ -451,8 +550,12 @@ async function getTemplate() {
   return res.arrayBuffer();
 }
 function sheetsFor(sel) {
-  return sel.map(({ trip, monday }) => C.computeWeek(trip, receiptsOf(trip.id), monday, S.settings))
+  return sel.map(({ trip, monday }) => sheetOf(trip, monday))
     .sort((a, b) => a.monday.localeCompare(b.monday) || a.tripName.localeCompare(b.tripName));
+}
+function kuerzelFor(sheets) {
+  const ks = [...new Set(sheets.map((s) => (settingsFor(tripById(s.tripId)).kuerzel || 'rk').toLowerCase()))];
+  return ks.length === 1 ? ks[0] : 'rk';
 }
 async function exportExcel(sel) {
   if (!S.settings.mitarbeiter) toast('Tipp: Namen in den Einstellungen eintragen');
@@ -462,14 +565,14 @@ async function exportExcel(sel) {
     const used = {};
     const files = [];
     for (const s of sheets) {
-      let base = C.sheetFileBase(s, S.settings); used[base] = (used[base] || 0) + 1; if (used[base] > 1) base += '_' + used[base];
+      let base = C.sheetFileBase(s, settingsFor(tripById(s.tripId))); used[base] = (used[base] || 0) + 1; if (used[base] > 1) base += '_' + used[base];
       files.push({ name: base + '.xlsx', bytes: await buildXlsx(tpl, s) });
     }
     const XT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     if (files.length === 1) return resultDialog(files[0].bytes, files[0].name, XT);
     const zip = new JSZip(); files.forEach((f) => zip.file(f.name, f.bytes));
     const z = await zip.generateAsync({ type: 'uint8array' });
-    const k = (S.settings.kuerzel || 'rk').toLowerCase();
+    const k = kuerzelFor(sheets);
     resultDialog(z, `${k}_reisekosten_kw${sheets[0].kw}-${sheets[sheets.length - 1].kw}.zip`, 'application/zip', `<p class="hint">${files.length} Excel-Dateien im ZIP</p>`);
   } catch (e) { console.error(e); toast('Excel-Export fehlgeschlagen: ' + e.message); }
 }
@@ -484,9 +587,9 @@ async function exportPdf(sel, withReceipts) {
       receiptsOf(trip.id).filter((r) => r.excluded && r.blob && (() => { const d = C.receiptDate(trip, r); return d >= it.sheet.monday && d <= end; })()).forEach((r) => it.receipts.push(r));
     }
     const bytes = await buildPdf(items, { withReceipts, renderPdfFallback: renderPdfPagesAsJpeg });
-    const k = (S.settings.kuerzel || 'rk').toLowerCase();
+    const k = kuerzelFor(sheets);
     const kws = [...new Set(sheets.map((s) => s.kw))];
-    const names = [...new Set(sheets.map((s) => C.slug(s.tripName)))];
+    const names = [...new Set(sheets.map((s) => C.slug(s.tripName)))]; // Abschnitte eines Vorgangs haben denselben Namen
     const name = `${k}_${sheets[0].monday.slice(0, 4)}_kw${kws.length > 1 ? `${kws[0]}-${kws[kws.length - 1]}` : kws[0]}${names.length === 1 ? '_' + names[0] : ''}.pdf`;
     closeDialog();
     resultDialog(bytes, name, 'application/pdf', `<label class="check" style="margin-bottom:10px"><input type="checkbox" id="markDone"> Als abgegeben markieren</label>`);
@@ -497,29 +600,34 @@ async function exportPdf(sel, withReceipts) {
   } catch (e) { console.error(e); closeDialog(); toast('PDF fehlgeschlagen: ' + e.message); }
 }
 
-function renderExport() {
+function renderExport(onlyG) {
   setHeader('Abrechnung erstellen', true);
-  const groups = sortedTrips().map((t) => ({ t, sheets: C.computeTrip(t, receiptsOf(t.id), S.settings) })).filter((g) => g.sheets.length);
+  const groups = groupsSorted().map((legs) => ({ legs, rows: legs.flatMap((l) => sheetsOfTrip(l).map((s) => ({ l, s }))) })).filter((g) => g.rows.length);
   if (!groups.length) { freshView('<div class="card empty">Noch keine Reisen vorhanden.</div>'); return; }
   const v = freshView(`<div class="card">
     <h2>Wochen auswählen <span class="spacer"></span><button class="btn small ghost" id="selOpen">Offene</button><button class="btn small ghost" id="selAll">Alle</button><button class="btn small ghost" id="selNone">Keine</button></h2>
-    ${groups.map((g) => `<div style="margin-top:6px"><div class="lbl" style="margin:10px 0 0">${h(g.t.name)} ${g.t.nach && g.t.nach !== g.t.name ? '→ ' + h(g.t.nach) : ''}</div>
-      ${g.sheets.map((s) => `<label class="wk"><input type="checkbox" data-t="${g.t.id}" data-m="${s.monday}" ${g.t.exported?.[s.monday] ? '' : 'checked'}>
-        <div class="info"><b>KW ${s.kw}</b> · ${C.fmtDate(s.monday, false)}–${C.fmtDate(C.addDays(s.monday, 6), false)} ${g.t.exported?.[s.monday] ? `<span class="chip ok">abgegeben ${C.fmtDate(g.t.exported[s.monday], false)}</span>` : ''}
-        <small>${s.receipts.length} Beleg(e) · ${h(s.totals.saldoText)}</small></div><b>${C.fmtEur(Math.abs(s.totals.saldo))}</b></label>`).join('')}</div>`).join('')}
+    ${groups.map((g) => { const t = g.legs[0]; const G = gid(t); const multi = g.legs.length > 1; const pl = personLabel(t); return `<div class="xg" data-g="${G}">
+      <label class="check xgh"><input type="checkbox" data-gall="${G}"><b>${h(t.name)}</b>&nbsp;${!multi && t.nach && t.nach !== t.name ? '→ ' + h(t.nach) : ''}${multi ? `<span class="chip grey">${g.legs.length} Abschnitte</span>` : ''}${pl ? `<span class="chip">👤 ${h(pl)}</span>` : ''}</label>
+      ${g.rows.map(({ l, s }) => `<label class="wk"><input type="checkbox" data-t="${l.id}" data-m="${s.monday}" data-gg="${G}" ${(onlyG ? G === onlyG : !l.exported?.[s.monday]) ? 'checked' : ''}>
+        <div class="info"><b>KW ${s.kw}</b> · ${C.fmtDate(s.monday, false)}–${C.fmtDate(C.addDays(s.monday, 6), false)}${multi ? ` · → ${h(l.nach || '')} <small style="display:inline">(${h(l.land)})</small>` : ''} ${l.exported?.[s.monday] ? `<span class="chip ok">abgegeben ${C.fmtDate(l.exported[s.monday], false)}</span>` : ''}
+        <small>${s.receipts.length} Beleg(e) · ${h(s.totals.saldoText)}</small></div><b ${s.totals.saldo > 0 ? 'style="color:#e00000"' : ''}>${s.totals.saldo > 0 ? '-' : ''}${C.fmtEur(Math.abs(s.totals.saldo))}</b></label>`).join('')}</div>`; }).join('')}
   </div>
   <div class="card"><label class="check"><input type="checkbox" id="withRc" checked> Quittungen / Belege anhängen</label>
     <div class="hint" id="selInfo"></div>
     <div class="btn-row"><button class="btn primary big" id="doPdf">PDF erstellen</button><button class="btn big" id="doXl">Excel-Listen</button></div></div>`);
   const sel = () => $$('.wk input:checked').map((c) => ({ trip: tripById(c.dataset.t), monday: c.dataset.m }));
-  const upd = () => { const n = sel().length; $('#selInfo').textContent = `${n} Woche(n) ausgewählt`; $('#doPdf').disabled = $('#doXl').disabled = !n; };
-  v.addEventListener('change', upd);
+  const upd = () => {
+    const n = sel().length; $('#selInfo').textContent = `${n} Woche(n) ausgewählt`; $('#doPdf').disabled = $('#doXl').disabled = !n;
+    $$('[data-gall]').forEach((g) => { const cs = $$(`[data-gg="${g.dataset.gall}"]`); g.checked = cs.every((c) => c.checked); g.indeterminate = !g.checked && cs.some((c) => c.checked); });
+  };
+  v.addEventListener('change', (e) => { if (e.target.dataset.gall) $$(`[data-gg="${e.target.dataset.gall}"]`).forEach((c) => (c.checked = e.target.checked)); upd(); });
   $('#selAll').onclick = () => { $$('.wk input').forEach((c) => (c.checked = true)); upd(); };
   $('#selNone').onclick = () => { $$('.wk input').forEach((c) => (c.checked = false)); upd(); };
   $('#selOpen').onclick = () => { $$('.wk input').forEach((c) => (c.checked = !tripById(c.dataset.t).exported?.[c.dataset.m])); upd(); };
   $('#doPdf').onclick = () => exportPdf(sel(), $('#withRc').checked);
   $('#doXl').onclick = () => exportExcel(sel());
   upd();
+  if (onlyG) $(`.xg[data-g="${onlyG}"]`)?.scrollIntoView({ block: 'start' });
 }
 
 // ---------------- Einstellungen ----------------
@@ -537,12 +645,17 @@ async function renderSettings() {
     <label class="f"><span>€ / km Privat-PKW</span><input type="text" inputmode="decimal" data-s="kmRate" data-num value="${h(numStr(st.kmRate))}"></label></div>
     <label class="check"><input type="checkbox" data-s="ocr" ${st.ocr ? 'checked' : ''}> Belege automatisch erkennen (Texterkennung)</label>
   </div>
+  <div class="card"><h2>Kollegen <span class="spacer"></span><button class="btn small ghost" id="kAdd">＋ Kollege</button></h2>
+    <p class="hint">Für Kollegen angelegte Reisen werden mit deren Name und Kürzel abgerechnet. Vorgänge lassen sich über „↗ Weitergeben“ als Datei an den Kollegen schicken.</p>
+    <div id="kList"></div></div>
   <div class="card"><h2>Excel-Vorlage</h2>
     <p class="hint">${own ? '✓ Eigene Vorlage geladen.' : 'Es wird die mitgelieferte Vorlage verwendet.'} Die Werte werden direkt in die Original-Vorlage geschrieben, Formeln rechnen in Excel.</p>
     <div class="btn-row"><button class="btn" id="tplLoad">Vorlage laden (.xlsx)</button>${own ? '<button class="btn" id="tplReset">Mitgelieferte verwenden</button>' : ''}</div></div>
   <div class="card"><h2>Datensicherung</h2>
     <p class="hint">Alle Daten liegen nur auf diesem Gerät im Browser${est ? ` (${est})` : ''}. Regelmäßig sichern – z. B. vor dem Löschen der Browserdaten oder für ein anderes Gerät.</p>
-    <div class="btn-row"><button class="btn" id="bkExp">Sichern (Datei)</button><button class="btn" id="bkImp">Wiederherstellen</button></div></div>
+    <div class="btn-row"><button class="btn" id="bkExp">Alles sichern</button><button class="btn" id="stExp">Einstellungen + Kollegen</button><button class="btn" id="kExp">Nur Kollegen</button></div>
+    <div class="btn-row" style="margin-top:8px"><button class="btn primary" id="bkImp">Datei importieren …</button></div>
+    <p class="hint" style="margin-top:8px">Import erkennt automatisch: komplette Sicherung, Einstellungen + Kollegen, Kollegenliste oder weitergegebenen Vorgang.</p></div>
   <div class="card"><h2>Pauschalen</h2>
     <table class="sumtbl"><tr><td><b>Land</b></td><td><b>An/Ab · 24 h · Übern.</b></td></tr>${Object.entries(C.LAENDER).map(([l, r]) => `<tr><td>${h(l)}</td><td>${r.b} € · ${r.c} € · ${r.u} €</td></tr>`).join('')}</table>
     <p class="hint">Gelesen aus der Excel-Vorlage (Blätter „Daten“/„Pauschalen“) – neue Länder/Orte kommen mit einer aktualisierten Vorlage automatisch dazu. Abzüge: Frühstück 20 %, Mittag/Abend je 40 % des gesetzlichen 24-h-Satzes (D: 5,60 € / 11,20 €).</p></div>
@@ -553,6 +666,37 @@ async function renderSettings() {
   $('#tplLoad').onclick = () => { $('#fileTemplate').value = ''; $('#fileTemplate').click(); };
   if ($('#tplReset')) $('#tplReset').onclick = async () => { await db.del('kv', 'template'); await loadRates(); renderSettings(); };
   $('#bkExp').onclick = backupExport;
+  $('#stExp').onclick = () => exportJson({ type: 'einstellungen', settings: S.settings }, `reisekosten_einstellungen_${today()}.json`);
+  $('#kExp').onclick = () => exportJson({ type: 'kollegen', kollegen: kollegen() }, `reisekosten_kollegen_${today()}.json`);
+  const renderK = () => {
+    $('#kList').innerHTML = kollegen().length ? kollegen().map((k) => `<div class="wk" data-k="${k.id}" style="cursor:pointer"><div class="info"><b>${h(k.name)}</b><small>${h([k.kuerzel, k.kennzeichen].filter(Boolean).join(' · '))}</small></div><span style="color:var(--muted)">›</span></div>`).join('') : '<div class="hint">Noch keine Kollegen.</div>';
+    $$('[data-k]', $('#kList')).forEach((d) => (d.onclick = () => editK(kollegen().find((k) => k.id === d.dataset.k))));
+  };
+  const editK = (k) => {
+    const isNew = !k; k = k || { id: uid(), name: '', kuerzel: '', kennzeichen: '' };
+    dialog(`<h3>${isNew ? 'Kollege hinzufügen' : 'Kollege'}</h3>
+      <label class="f"><span>Name wie in der Liste („Nachname, Vorname 40000“)</span><input type="text" id="kN" value="${h(k.name)}"></label>
+      <div class="grid2"><label class="f"><span>Kürzel</span><input type="text" id="kK" value="${h(k.kuerzel)}"></label><label class="f"><span>Kennzeichen</span><input type="text" id="kZ" value="${h(k.kennzeichen)}"></label></div>
+      <div class="btn-row" style="justify-content:space-between"><div>${isNew ? '' : '<button type="button" class="btn danger small" id="kDel">Löschen</button>'}</div>
+      <div class="btn-row"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" id="kOk">Speichern</button></div></div>`, () => {
+      setTimeout(() => $('#kN').focus(), 50);
+      $('#kOk').onclick = async (e) => {
+        e.preventDefault(); const name = $('#kN').value.trim(); if (!name) return $('#kN').focus();
+        Object.assign(k, { name, kuerzel: $('#kK').value.trim(), kennzeichen: $('#kZ').value.trim() });
+        st.kollegen = kollegen().filter((x) => x.id !== k.id).concat(k).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+        await saveSettings(); closeDialog(); renderK();
+      };
+      if ($('#kDel')) $('#kDel').onclick = async () => {
+        const n = S.trips.filter((t) => t.mitarbeiterId === k.id).length;
+        closeDialog(); if (!(await confirmDlg(`${k.name} löschen?${n ? ` ${n} Reise(n) werden dann dir zugeordnet.` : ''}`, 'Löschen', true))) return;
+        st.kollegen = kollegen().filter((x) => x.id !== k.id); await saveSettings();
+        for (const t of S.trips.filter((t) => t.mitarbeiterId === k.id)) { t.mitarbeiterId = undefined; await db.put('trips', t); }
+        renderK();
+      };
+    });
+  };
+  $('#kAdd').onclick = () => editK(null);
+  renderK();
   $('#chkUpd').onclick = async () => {
     const reg = await navigator.serviceWorker?.getRegistration?.();
     if (!reg) { location.reload(); return; }
@@ -567,23 +711,71 @@ $('#fileTemplate').addEventListener('change', async (e) => {
 });
 
 const blobToB64 = (b) => new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); });
-async function backupExport() {
-  const receipts = [];
-  for (const r of S.receipts) { const c = { ...r }; if (r.blob) { c.blob = await blobToB64(r.blob); c.blobType = r.blob.type; } receipts.push(c); }
-  const data = { app: 'reisekosten', version: 1, date: new Date().toISOString(), settings: S.settings, trips: S.trips, receipts };
-  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `reisekosten_sicherung_${today()}.json`);
+async function packReceipts(list) {
+  const out = [];
+  for (const r of list) { const c = { ...r }; if (r.blob) { c.blob = await blobToB64(r.blob); c.blobType = r.blob.type; } out.push(c); }
+  return out;
 }
+function exportJson(obj, name, share = false) {
+  const bytes = new TextEncoder().encode(JSON.stringify({ app: 'reisekosten', version: 2, date: new Date().toISOString(), ...obj }));
+  if (share) resultDialog(bytes, name, 'application/json', '<p class="hint">Der Empfänger öffnet die App → Einstellungen → „Datei importieren …“.</p>');
+  else download(new Blob([bytes], { type: 'application/json' }), name);
+}
+async function backupExport() {
+  exportJson({ type: 'backup', settings: S.settings, trips: S.trips, receipts: await packReceipts(S.receipts) }, `reisekosten_sicherung_${today()}.json`);
+}
+async function shareGroup(g) {
+  const legs = legsOf(g); const t = legs[0]; const p = personOf(t);
+  const person = p ? { name: p.name, kuerzel: p.kuerzel, kennzeichen: p.kennzeichen } : { name: S.settings.mitarbeiter, kuerzel: S.settings.kuerzel, kennzeichen: S.settings.kennzeichen };
+  const trips = legs.map((l) => ({ ...l, mitarbeiterId: undefined }));
+  const receipts = await packReceipts(legs.flatMap((l) => receiptsOf(l.id)));
+  exportJson({ type: 'vorgang', person, trips, receipts }, `vorgang_${C.slug(t.name)}_${(t.von || '').replace(/-/g, '')}${person.kuerzel ? '_' + person.kuerzel.toLowerCase() : ''}.json`, true);
+}
+function mergeKollegen(list) {
+  let n = 0; const st = S.settings; st.kollegen = kollegen().slice();
+  for (const k of list || []) {
+    if (!k?.name || k.name === st.mitarbeiter) continue;
+    const ex = st.kollegen.find((x) => x.id === k.id || x.name === k.name);
+    if (ex) Object.assign(ex, { ...k, id: ex.id }); else { st.kollegen.push({ id: k.id || uid(), name: k.name, kuerzel: k.kuerzel || '', kennzeichen: k.kennzeichen || '' }); n++; }
+  }
+  st.kollegen.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return n;
+}
+async function importReceipts(list) { for (const r of list || []) { if (typeof r.blob === 'string') r.blob = await (await fetch(r.blob)).blob(); delete r.blobType; await db.put('receipts', r); } }
 $('#fileImport').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const data = JSON.parse(await f.text());
-    if (data.app !== 'reisekosten') throw new Error('Keine Sicherungsdatei');
-    if (!(await confirmDlg(`${data.trips.length} Reisen und ${data.receipts.length} Belege übernehmen? Gleiche Einträge werden überschrieben.`, 'Übernehmen'))) return;
-    for (const t of data.trips) await db.put('trips', t);
-    for (const r of data.receipts) { if (typeof r.blob === 'string') r.blob = await (await fetch(r.blob)).blob(); delete r.blobType; await db.put('receipts', r); }
-    if (data.settings && !S.settings.mitarbeiter) await db.put('kv', { ...S.settings, ...data.settings }, 'settings');
-    await load(); toast('Wiederhergestellt'); go('#/');
-  } catch (err) { toast('Import fehlgeschlagen: ' + err.message); }
+    if (data.app !== 'reisekosten') throw new Error('Keine Datei dieser App');
+    const type = data.type || 'backup';
+    if (type === 'kollegen') {
+      const n = mergeKollegen(data.kollegen); await saveSettings(); toast(`Kollegenliste übernommen (${n} neu)`);
+    } else if (type === 'einstellungen') {
+      const ks = data.settings?.kollegen || [];
+      if (!(await confirmDlg(`Einstellungen (Name „${data.settings?.mitarbeiter || '–'}“, Kürzel, Firma, Standards) und ${ks.length} Kollegen übernehmen?`, 'Übernehmen'))) return;
+      const keep = kollegen();
+      S.settings = { ...DEFAULTS, ...S.settings, ...data.settings, kollegen: keep };
+      mergeKollegen(ks); await saveSettings(); toast('Einstellungen übernommen');
+    } else if (type === 'vorgang') {
+      const p = data.person || {}; const t0 = data.trips?.[0];
+      if (!(await confirmDlg(`Vorgang „${t0?.name || ''}“ (${data.trips.length} Abschnitt(e), ${data.receipts.length} Beleg(e)) für ${p.name || 'unbekannt'} übernehmen?`, 'Übernehmen'))) return;
+      let mid;
+      if (p.name && p.name !== S.settings.mitarbeiter) {
+        if (!S.settings.mitarbeiter) { if (await confirmDlg(`Bist du ${p.name}? Dann wird der Name als eigener Name gespeichert.`, 'Ja, das bin ich')) { Object.assign(S.settings, { mitarbeiter: p.name, kuerzel: S.settings.kuerzel || p.kuerzel || '', kennzeichen: S.settings.kennzeichen || p.kennzeichen || '' }); } }
+        if (p.name !== S.settings.mitarbeiter) { mergeKollegen([p]); mid = kollegen().find((k) => k.name === p.name)?.id; }
+        await saveSettings();
+      }
+      for (const t of data.trips) { t.mitarbeiterId = mid; await db.put('trips', t); }
+      await importReceipts(data.receipts); toast('Vorgang übernommen');
+    } else {
+      if (!(await confirmDlg(`${data.trips.length} Reisen und ${data.receipts.length} Belege übernehmen? Gleiche Einträge werden überschrieben.`, 'Übernehmen'))) return;
+      for (const t of data.trips) await db.put('trips', t);
+      await importReceipts(data.receipts);
+      if (data.settings) { const ks = data.settings.kollegen; if (!S.settings.mitarbeiter) S.settings = { ...S.settings, ...data.settings, kollegen: kollegen() }; mergeKollegen(ks); await saveSettings(); }
+      toast('Wiederhergestellt');
+    }
+    await load(); go(location.hash.includes('settings') && type !== 'vorgang' && type !== 'backup' ? '#/settings' : '#/');
+  } catch (err) { console.error(err); toast('Import fehlgeschlagen: ' + err.message); }
 });
 
 // ---------------- Start ----------------

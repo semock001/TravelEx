@@ -14,7 +14,7 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '2.8';
+export const APP_VERSION = '2.9';
 export const APP_DATE = '04.12.2026';
 const DEFAULTS = { pauschalenExtra: [], pauschalenHidden: [], cloud: { provider: 'none' }, gClientId: '', dbxKey: '', lastBackup: null, autoBackup: true, theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
@@ -66,23 +66,34 @@ function toast(msg, action) {
   el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), action ? 6000 : 3000);
 }
 function dialog(html, onMount) {
-  const d = $('#dlg'); $('#dlgBody').innerHTML = html;
+  const d = $('#dlg'); $('#dlgBody').onsubmit = null; $('#dlgBody').innerHTML = html;
   $$('[data-close]', d).forEach((b) => (b.onclick = () => closeDialog()));
   onMount?.(d); if (!d.open) d.showModal(); return d;
+}
+// Ergebnis eines Dialogs über seine Knöpfe (data-r) ermitteln – nicht über das 'close'-Ereignis,
+// denn das Schließen eines vorherigen Dialogs würde sonst sofort als „Abbrechen“ gewertet.
+function dialogResult(pick) {
+  return new Promise((res) => {
+    const d = $('#dlg'); let done = false;
+    const finish = (v) => { if (done) return; done = true; const out = pick(v); closeDialog(); res(out); };
+    $$('[data-r]', d).forEach((b) => (b.onclick = (e) => { e.preventDefault(); finish(b.dataset.r); }));
+    $('#dlgBody').onsubmit = (e) => { e.preventDefault(); finish('yes'); };
+    d.addEventListener('cancel', () => finish('no'), { once: true });
+  });
 }
 function freshView(html) { const old = $('#view'); const n = old.cloneNode(false); n.innerHTML = html; old.replaceWith(n); return n; }
 function closeDialog() { const d = $('#dlg'); if (d.open) d.close(); }
 function confirmDlg(text, okLabel = 'OK', danger = false) {
   return new Promise((res) => {
-    dialog(`<h3>${h(text)}</h3><div class="btn-row end"><button class="btn" value="no">Abbrechen</button><button class="btn ${danger ? 'danger' : 'primary'}" value="yes">${h(okLabel)}</button></div>`);
-    $('#dlg').addEventListener('close', () => res($('#dlg').returnValue === 'yes'), { once: true });
+    dialog(`<h3>${h(text)}</h3><div class="btn-row end"><button type="button" class="btn" data-r="no">Abbrechen</button><button type="button" class="btn ${danger ? 'danger' : 'primary'}" data-r="yes">${h(okLabel)}</button></div>`);
+    dialogResult((v) => v === 'yes').then(res);
   });
 }
 function askText(title, label) {
   return new Promise((res) => {
     dialog(`<h3>${h(title)}</h3><label class="f"><span>${h(label)}</span><input type="text" id="askI" autocomplete="off"></label>
-      <div class="btn-row end"><button class="btn" value="no">Abbrechen</button><button class="btn primary" value="yes">OK</button></div>`, () => setTimeout(() => $('#askI').focus(), 50));
-    $('#dlg').addEventListener('close', () => res($('#dlg').returnValue === 'yes' ? $('#askI').value.trim() : null), { once: true });
+      <div class="btn-row end"><button type="button" class="btn" data-r="no">Abbrechen</button><button type="button" class="btn primary" data-r="yes">OK</button></div>`, () => setTimeout(() => $('#askI').focus(), 50));
+    dialogResult((v) => (v === 'yes' ? $('#askI').value.trim() : null)).then(res);
   });
 }
 function datalist(id, values) { return `<datalist id="${id}">${[...new Set(values.filter(Boolean))].map((v) => `<option value="${h(v)}">`).join('')}</datalist>`; }
@@ -680,8 +691,8 @@ function confirmValid(sel) {
   const w = validate(sel); if (!w.length) return Promise.resolve(true);
   return new Promise((res) => {
     dialog(`<h3>Bitte prüfen (${w.length})</h3><ul style="margin:0 0 14px;padding-left:18px;max-height:45vh;overflow:auto">${w.map((x) => `<li style="margin-bottom:6px">${h(x)}</li>`).join('')}</ul>
-      <div class="btn-row end"><button class="btn" value="no">Zurück</button><button class="btn primary" value="yes">Trotzdem erstellen</button></div>`);
-    $('#dlg').addEventListener('close', () => res($('#dlg').returnValue === 'yes'), { once: true });
+      <div class="btn-row end"><button type="button" class="btn" data-r="no">Zurück</button><button type="button" class="btn primary" data-r="yes">Trotzdem erstellen</button></div>`);
+    dialogResult((v) => v === 'yes').then(res);
   });
 }
 async function exportExcel(sel) {
@@ -1203,11 +1214,11 @@ function pickKollegen(list) {
     dialog(`<h3>Kollegen übernehmen (${ks.length})</h3>
       <div class="btn-row" style="margin-bottom:6px"><button type="button" class="btn small ghost" id="pkAll">Alle</button><button type="button" class="btn small ghost" id="pkNone">Keine</button><button type="button" class="btn small ghost" id="pkNew">Nur neue</button></div>
       <div style="max-height:46vh;overflow:auto">${ks.map((k, i) => `<label class="check"><input type="checkbox" data-pk="${i}" ${exists(k) ? '' : 'checked'}><span style="flex:1">${h(k.name)}${exists(k) ? ' <span class="chip grey">vorhanden</span>' : ''}</span><small style="color:var(--muted)">${h(k.kuerzel || '')}</small></label>`).join('')}</div>
-      <div class="btn-row end" style="margin-top:10px"><button class="btn" value="no">Abbrechen</button><button class="btn primary" value="yes">Übernehmen</button></div>`, () => {
+      <div class="btn-row end" style="margin-top:10px"><button type="button" class="btn" data-r="no">Abbrechen</button><button type="button" class="btn primary" data-r="yes">Übernehmen</button></div>`, () => {
       const set = (f) => $$('[data-pk]').forEach((c, i) => (c.checked = f(ks[i])));
       $('#pkAll').onclick = () => set(() => true); $('#pkNone').onclick = () => set(() => false); $('#pkNew').onclick = () => set((k) => !exists(k));
     });
-    $('#dlg').addEventListener('close', () => res($('#dlg').returnValue === 'yes' ? $$('[data-pk]').filter((c) => c.checked).map((c) => ks[+c.dataset.pk]) : null), { once: true });
+    dialogResult((v) => (v === 'yes' ? $$('[data-pk]').filter((c) => c.checked).map((c) => ks[+c.dataset.pk]) : null)).then(res);
   });
 }
 

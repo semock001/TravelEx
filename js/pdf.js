@@ -19,7 +19,7 @@ const time = (f) => { if (f === null || f === undefined) return ''; if (f >= 0.9
 function drawSheet(page, fonts, s) {
   const { rgb } = PDFLib;
   const totalW = COLS.reduce((a, c) => a + COLW[c] * 0.75, 0);
-  const rows = Object.keys(ROWH).map(Number);
+  const rows = Object.keys(ROWH).map(Number).filter((r) => !(s.hideVorschuss && (r === 10 || r === 11 || r === 52)));
   const totalH = rows.reduce((a, r) => a + ROWH[r], 0);
   const sc = Math.min((A4[0] - 90) / totalW, (A4[1] - 60) / totalH);
   const left = (A4[0] - totalW * sc) / 2;
@@ -65,7 +65,9 @@ function drawSheet(page, fonts, s) {
   if (s.tripName || s.nach) text('A', 'G', 6, [s.tripName, s.nach && s.nach !== s.tripName ? s.nach : ''].filter(Boolean).join(' – '), { size: 9, color: MUTED });
 
   // Vorschuss
-  hl('A', 'K', Y[10]); hl('A', 'K', Y[12]);
+  hl('A', 'K', Y[12]);
+  if (!s.hideVorschuss) {
+  hl('A', 'K', Y[10]);
   rect('D', 10); rect('E', 10); rect('D', 11); rect('E', 11);
   text('D', 'D', 10, 'Bank', { size: 8.5, align: 'center' }); text('E', 'E', 10, 'Kasse', { size: 8.5, align: 'center' });
   text('A', 'C', 11, 'ERHALTENER', { bold: true, size: 10.5 });
@@ -73,6 +75,7 @@ function drawSheet(page, fonts, s) {
   page.drawText('VORSCHUSS', { x: X.A + 2 * sc + wErh, y: Y[12] + 3 * sc, size: 10.5 * sc, font: fonts.bold, color: rgb(...RED) });
   text('D', 'D', 11, num(s.vorschuss.bank), { size: 8.5, align: 'right' }); text('E', 'E', 11, num(s.vorschuss.kasse), { size: 8.5, align: 'right' });
   fill('K', 11, 'K', 11); rect('K', 10, 'K', 11); text('K', 'K', 11, eur(s.totals.vorschuss), { size: 10, align: 'right' });
+  }
 
   // Spesen
   hl('A', 'K', Y[13], 1.2);
@@ -184,8 +187,8 @@ function drawSheet(page, fonts, s) {
   fill('A', 51, 'D', 57); hl('A', 'K', Y[51], 1.2);
   hl('A', 'C', Y[56], 0.5);
   text('A', 'D', 56, 'Unterschrift Mitarbeiter/in', { size: 7.5 });
-  hl('E', 'K', Y[52], 1.2);
-  const summ = [[52, 'Vorschuss und Übertrag', s.totals.vorschuss], [53, 'Spesen und sonst. Belege gesamt', s.totals.spesenUndBelege], [54, 'Hotelkosten gesamt', s.totals.hotel], [55, 'Fahrzeugkosten gesamt', s.totals.fahrzeug], [56, 'Km-Pauschale gesamt', s.totals.kmp]];
+  hl('E', 'K', Y[s.hideVorschuss ? 53 : 52], 1.2);
+  const summ = [...(s.hideVorschuss ? [] : [[52, 'Vorschuss und Übertrag', s.totals.vorschuss]]), [53, 'Spesen und sonst. Belege gesamt', s.totals.spesenUndBelege], [54, 'Hotelkosten gesamt', s.totals.hotel], [55, 'Fahrzeugkosten gesamt', s.totals.fahrzeug], [56, 'Km-Pauschale gesamt', s.totals.kmp]];
   for (const [r, l, v] of summ) { text('E', 'I', r, l, { bold: true, size: 8.5, align: 'right' }); rect('K', r); text('K', 'K', r, eur0(v), { size: 10.5, align: 'right' }); }
   hl('E', 'K', Y[57], 1.2); fill('K', 57, 'K', 57); rect('K', 57, 'K', 57, 1.2);
   text('E', 'I', 57, s.totals.saldoText, { bold: true, size: 11, align: 'right' });

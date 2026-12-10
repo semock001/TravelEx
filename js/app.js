@@ -14,7 +14,7 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '2.9';
+export const APP_VERSION = '3.0';
 export const APP_DATE = '04.12.2026';
 const DEFAULTS = { pauschalenExtra: [], pauschalenHidden: [], cloud: { provider: 'none' }, gClientId: '', dbxKey: '', lastBackup: null, autoBackup: true, theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
@@ -649,8 +649,16 @@ async function getTemplate() {
   if (!res.ok) throw new Error('Keine Excel-Vorlage gefunden – bitte in den Einstellungen laden.');
   return res.arrayBuffer();
 }
+// Option: Vorschuss und Übertrag in PDF/Excel weglassen (Saldo dann ohne Vorschuss)
+function stripVorschuss(s) {
+  if (!S.settings.ohneVorschuss) return s;
+  const t = { ...s.totals, vorschuss: 0 };
+  t.saldo = C.r2(-t.spesenUndBelege - t.hotel - t.fahrzeug - t.kmp);
+  t.saldoText = t.saldo > 0 ? s.totals.saldoText : 'an Mitarbeiter zu zahlen';
+  return { ...s, vorschuss: { bank: 0, kasse: 0 }, totals: t, hideVorschuss: true };
+}
 function sheetsFor(sel) {
-  return sel.map(({ trip, monday }) => sheetOf(trip, monday))
+  return sel.map(({ trip, monday }) => stripVorschuss(sheetOf(trip, monday)))
     .sort((a, b) => a.monday.localeCompare(b.monday) || a.tripName.localeCompare(b.tripName));
 }
 function kuerzelFor(sheets) {
@@ -753,6 +761,7 @@ function renderExport(onlyG) {
         <small>${s.receipts.length} Beleg(e) · ${h(s.totals.saldoText)}</small></div><b class="${s.totals.saldo > 0 ? 'neg' : ''}">${s.totals.saldo > 0 ? '-' : ''}${C.fmtEur(Math.abs(s.totals.saldo))}</b></label>`).join('')}</div>`; }).join('')}
   </div>
   <div class="card"><label class="check"><input type="checkbox" id="withRc" checked> Quittungen / Belege anhängen</label>
+    <label class="check"><input type="checkbox" id="ohneV" ${S.settings.ohneVorschuss ? 'checked' : ''}> Vorschuss und Übertrag weglassen (PDF und Excel)</label>
     <div class="lbl" style="margin-top:6px">Belege je Seite</div>
     <div class="seg" id="perPage">${[1, 2, 4].map((n) => `<button type="button" data-pp="${n}" class="${(S.settings.perPage || 1) === n ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="hint" id="selInfo"></div>
@@ -768,6 +777,7 @@ function renderExport(onlyG) {
   $('#selOpen').onclick = () => { $$('.wk input').forEach((c) => (c.checked = !tripById(c.dataset.t).exported?.[c.dataset.m])); upd(); };
   const pp = () => S.settings.perPage || 1;
   $$('#perPage button').forEach((b) => (b.onclick = () => { S.settings.perPage = +b.dataset.pp; saveSettings(); $$('#perPage button').forEach((x) => x.classList.toggle('on', x === b)); }));
+  $('#ohneV').onchange = (e) => { S.settings.ohneVorschuss = e.target.checked; saveSettings(); };
   $('#doPdf').onclick = () => exportPdf(sel(), $('#withRc').checked, pp());
   $('#doXl').onclick = () => exportExcel(sel());
   if ($('#doPdfP')) $('#doPdfP').onclick = () => exportPdfPerPerson(sel(), $('#withRc').checked, pp());
@@ -860,6 +870,7 @@ async function renderSettings() {
     <div class="grid2"><label class="f"><span>Standard-Land</span><select data-s="land">${Object.keys(C.LAENDER).map((l) => `<option ${l === st.land ? 'selected' : ''}>${h(l)}</option>`).join('')}</select></label>
     <label class="f"><span>€ / km Privat-PKW</span><input type="text" inputmode="decimal" data-s="kmRate" data-num value="${h(numStr(st.kmRate))}"></label></div>
     <label class="check"><input type="checkbox" data-s="ocr" ${st.ocr ? 'checked' : ''}> Belege automatisch erkennen (Texterkennung)</label>
+    <label class="check"><input type="checkbox" data-s="ohneVorschuss" ${st.ohneVorschuss ? 'checked' : ''}> Vorschuss und Übertrag in PDF und Excel weglassen</label>
   </div>
   <div class="card"><h2>Design</h2>
     <div class="seg" id="themeSeg">${[['system', 'System'], ['dark', 'Dunkel'], ['light', 'Hell']].map(([v, l]) => `<button type="button" data-th="${v}" class="${(st.theme || 'system') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>

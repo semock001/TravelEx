@@ -148,6 +148,8 @@ export async function buildXlsx(templateBuf, sheet, landRate) {
     ssx = ssx.replace(/(<t[^>]*>)([^<]*)(<\/t>)/g, (m, a, t, b) => a + t.replace(re, (m0, p1) => p1 + esc(firma)) + b);
     zip.file('xl/sharedStrings.xml', ssx);
   }
+  // Option „Vorschuss und Übertrag weglassen“: Zeilen 10, 11 und 52 ausblenden
+  if (sheet.hideVorschuss) for (const r of [10, 11, 52]) xml = xml.replace(new RegExp(`<row r="${r}"((?:\\s+[\\w:]+="[^"]*")*)`), (m, a) => `<row r="${r}"${a.replace(/\s+hidden="[^"]*"/, '')} hidden="1"`);
   zip.file(SHEET, xml);
 
   let wb = await zip.file('xl/workbook.xml').async('string');

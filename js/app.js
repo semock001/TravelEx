@@ -14,9 +14,9 @@ const wdOf = (iso) => WD[(new Date(C.toUTC(iso)).getUTCDay() + 6) % 7];
 const parseNum = (v) => { if (v === '' || v === null || v === undefined) return 0; return parseFloat(String(v).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) || 0; };
 const numStr = (n) => (n || n === 0 ? String(n).replace('.', ',') : '');
 
-export const APP_VERSION = '3.0';
+export const APP_VERSION = '3.1';
 export const APP_DATE = '04.12.2026';
-const DEFAULTS = { pauschalenExtra: [], pauschalenHidden: [], cloud: { provider: 'none' }, gClientId: '', dbxKey: '', lastBackup: null, autoBackup: true, theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
+const DEFAULTS = { zahlungen: [], pauschalenExtra: [], pauschalenHidden: [], cloud: { provider: 'none' }, gClientId: '', dbxKey: '', lastBackup: null, autoBackup: true, theme: 'system', mitarbeiter: '', firmenname: '', kollegen: [], kuerzel: '', land: 'D', vonZeit: '07:00', bisZeit: '17:00', kmRate: 0.30, kennzeichen: '', ocr: true };
 const S = { settings: { ...DEFAULTS }, trips: [], receipts: [], route: '' };
 
 // ---------------- Daten ----------------
@@ -435,7 +435,7 @@ function renderWeeks(t) {
     const rows = [['Spesen', tt.spesen], ['Verpflegungsabzug', -tt.abzug], ['Belege', tt.belege], ['Hotel', tt.hotel], ['Fahrzeug', tt.fahrzeug], ['Km-Pauschale', tt.kmp], ['Vorschuss', -tt.vorschuss]].filter((r) => r[1]);
     return `<div style="margin-bottom:14px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b>KW ${s.kw}</b><span style="color:var(--muted);font-size:.88rem">${C.fmtDate(s.monday, false)} – ${C.fmtDate(C.addDays(s.monday, 6))}</span>
-      ${l.exported?.[s.monday] ? `<span class="chip ok">abgegeben ${C.fmtDate(l.exported[s.monday], false)}</span>` : ''}</div>
+      ${l.exported?.[s.monday] ? `<span class="chip ok">abgegeben ${C.fmtDate(l.exported[s.monday], false)}</span>` : ''}${paidMap()[weekKey(l.id, s.monday)] ? `<span class="chip ok">erstattet ${C.fmtDate(paidMap()[weekKey(l.id, s.monday)].datum, false)}</span>` : ''}</div>
       <table class="sumtbl">${rows.map((r) => `<tr><td>${r[0]}</td><td>${C.fmtEur(r[1])}</td></tr>`).join('')}
       <tr class="total"><td>${h(tt.saldoText)}</td><td>${C.fmtEur(Math.abs(tt.saldo))}</td></tr></table>
       <div class="btn-row" style="margin-top:8px"><button class="btn small" data-xl="${s.monday}" data-l="${l.id}">Excel</button><button class="btn small" data-pdf="${s.monday}" data-l="${l.id}">PDF</button></div></div>`;
@@ -820,40 +820,112 @@ async function receiveShared() {
 
 // ---------------- Übersicht / Auswertung ----------------
 const ST = { who: '', year: '' };
+// ---------------- Zahlungen der Firma ----------------
+// Zahlung: { id, datum, betrag (+ = an Mitarbeiter), art: 'vorschuss'|'rka'|'sonstige', person ('' = ich), wochen: ['tripId|montag'], tripId (Vorschuss), notiz }
+const ZART = { vorschuss: 'Vorschuss', rka: 'RKA-Erstattung', sonstige: 'Sonstige' };
+const zahlungen = () => S.settings.zahlungen || [];
+const weekKey = (tripId, monday) => `${tripId}|${monday}`;
+function paidMap() { const m = {}; for (const z of zahlungen()) if (z.art === 'rka') for (const k of z.wochen || []) m[k] = z; return m; }
+function personWeeks(pid) { // alle Wochen einer Person ('*' = alle)
+  const out = [];
+  for (const legs of groupsSorted()) for (const l of legs) {
+    if (pid !== '*' && (l.mitarbeiterId || '') !== pid) continue;
+    for (const s of sheetsOfTrip(l)) out.push({ l, s, key: weekKey(l.id, s.monday), done: !!l.exported?.[s.monday] });
+  }
+  return out;
+}
+function zahlungDialog(z) {
+  const isNew = !z;
+  z = z ? JSON.parse(JSON.stringify(z)) : { id: uid(), datum: today(), betrag: '', art: 'rka', person: ST.who === '*' ? '' : ST.who, wochen: [], tripId: '', notiz: '' };
+  const paid = paidMap();
+  const draw = () => {
+    const weeks = personWeeks(z.person).filter((w) => !paid[w.key] || paid[w.key].id === z.id).sort((a, b) => b.s.monday.localeCompare(a.s.monday));
+    const trips = sortedTrips().filter((t) => (t.mitarbeiterId || '') === z.person);
+    dialog(`<h3>${isNew ? 'Zahlung der Firma erfassen' : 'Zahlung'}</h3>
+      <div class="seg" id="zArt">${Object.entries(ZART).map(([k, l]) => `<button type="button" data-za="${k}" class="${z.art === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${kollegen().length ? `<label class="f"><span>für</span><select id="zPers"><option value="">Mich</option>${kollegen().map((k) => `<option value="${k.id}" ${z.person === k.id ? 'selected' : ''}>${h(k.name)}</option>`).join('')}</select></label>` : ''}
+      <div class="grid3"><label class="f"><span>Datum</span><input type="date" id="zDat" value="${h(z.datum)}"></label>
+      <label class="f"><span>Betrag €</span><input type="text" inputmode="decimal" id="zBet" value="${h(numStr(z.betrag))}" placeholder="0,00"></label></div>
+      ${z.art === 'rka' ? `<div class="lbl">Erstattete Wochen <small style="font-weight:400">(Betrag wird vorgeschlagen)</small></div>
+        <div style="max-height:32vh;overflow:auto;margin-bottom:10px">${weeks.length ? weeks.map((w) => `<label class="check"><input type="checkbox" data-zw="${w.key}" ${z.wochen.includes(w.key) ? 'checked' : ''}><span style="flex:1">KW ${w.s.kw}/${w.s.monday.slice(0, 4)} · ${h(w.l.name)}${ctxOf(w.l).multi ? ' → ' + h(w.l.nach) : ''}${w.done ? '' : ' <span class="chip grey">nicht abgegeben</span>'}</span><small>${C.fmtEur(-w.s.totals.saldo)}</small></label>`).join('') : '<div class="hint">Keine offenen Wochen.</div>'}</div>` : ''}
+      ${z.art === 'vorschuss' ? `<label class="f"><span>Für Reise (optional)</span><select id="zTrip"><option value="">–</option>${trips.map((t) => `<option value="${t.id}" ${z.tripId === t.id ? 'selected' : ''}>${h(t.name)} · ${C.fmtDate(t.von, false)}–${C.fmtDate(t.bis, false)}</option>`).join('')}</select></label>
+        <label class="check"><input type="checkbox" id="zSetV" ${isNew ? 'checked' : ''}> Betrag als Vorschuss (Bank) in die Reise eintragen</label>` : ''}
+      <label class="f"><span>Notiz</span><input type="text" id="zNot" value="${h(z.notiz)}" placeholder="${z.art === 'sonstige' ? 'z. B. Korrektur, Rückzahlung (negativ)' : ''}"></label>
+      <div class="btn-row" style="justify-content:space-between"><div>${isNew ? '' : '<button type="button" class="btn danger small" id="zDel">Löschen</button>'}</div>
+      <div class="btn-row"><button class="btn" type="button" data-close>Abbrechen</button><button class="btn primary" type="button" id="zOk">Speichern</button></div></div>`, () => {
+      const keep = () => { z.datum = $('#zDat').value; z.betrag = $('#zBet').value; z.notiz = $('#zNot').value; if ($('#zTrip')) z.tripId = $('#zTrip').value; };
+      $$('[data-za]').forEach((b) => (b.onclick = () => { keep(); z.art = b.dataset.za; draw(); }));
+      if ($('#zPers')) $('#zPers').onchange = (e) => { keep(); z.person = e.target.value; z.wochen = []; z.tripId = ''; draw(); };
+      $$('[data-zw]').forEach((c) => (c.onchange = () => {
+        z.wochen = $$('[data-zw]:checked').map((x) => x.dataset.zw);
+        const sum = C.r2(personWeeks(z.person).filter((w) => z.wochen.includes(w.key)).reduce((a, w) => a - w.s.totals.saldo, 0));
+        $('#zBet').value = numStr(sum);
+      }));
+      if ($('#zDel')) $('#zDel').onclick = async () => { if (!(await confirmDlg('Zahlung löschen?', 'Löschen', true))) return zahlungDialog(zahlungen().find((x) => x.id === z.id)); S.settings.zahlungen = zahlungen().filter((x) => x.id !== z.id); await saveSettings(); renderStats(); };
+      $('#zOk').onclick = async () => {
+        keep(); const bet = parseNum(z.betrag);
+        if (!bet) { $('#zBet').focus(); toast('Bitte Betrag eintragen'); return; }
+        const rec = { ...z, betrag: bet, wochen: z.art === 'rka' ? z.wochen : [], tripId: z.art === 'vorschuss' ? z.tripId : '' };
+        if (rec.art === 'vorschuss' && rec.tripId && $('#zSetV')?.checked) {
+          const t = tripById(rec.tripId); if (t) { t.vorschussBank = bet; await db.put('trips', t); }
+        }
+        S.settings.zahlungen = [...zahlungen().filter((x) => x.id !== rec.id), rec].sort((a, b) => (b.datum || '').localeCompare(a.datum || ''));
+        await saveSettings(); closeDialog(); toast('Zahlung gespeichert'); renderStats();
+      };
+    });
+  };
+  draw();
+}
+
 function renderStats() {
   setHeader('Auswertung', true);
-  const years = [...new Set(S.trips.map((t) => (t.von || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+  const years = [...new Set([...S.trips.map((t) => (t.von || '').slice(0, 4)), ...zahlungen().map((z) => (z.datum || '').slice(0, 4))].filter(Boolean))].sort().reverse();
   if (!ST.year) ST.year = years[0] || String(new Date().getFullYear());
-  const rows = []; // je Woche
-  for (const legs of groupsSorted()) for (const l of legs) {
-    const pid = l.mitarbeiterId || '';
-    if (ST.who !== '*' && pid !== ST.who) continue;
-    for (const s of sheetsOfTrip(l)) if (C.addDays(s.monday, 3).slice(0, 4) === ST.year) rows.push({ l, s, done: !!l.exported?.[s.monday] });
-  }
+  const all = personWeeks(ST.who);
+  const rows = all.filter((x) => C.addDays(x.s.monday, 3).slice(0, 4) === ST.year);
   const months = {};
   for (const { s } of rows) {
     const m = C.addDays(s.monday, 3).slice(0, 7); const o = months[m] || (months[m] = { spesen: 0, belege: 0, hotel: 0, fahrzeug: 0, gesamt: 0, vorschuss: 0 });
     o.spesen += s.totals.spesenGesamt; o.belege += s.totals.belege; o.hotel += s.totals.hotel; o.fahrzeug += s.totals.fahrzeug + s.totals.kmp; o.gesamt += s.totals.gesamt; o.vorschuss += s.totals.vorschuss;
   }
-  const sum = (f) => C.r2(rows.reduce((a, x) => a + f(x), 0));
-  const open = rows.filter((x) => !x.done);
-  const openSaldo = sum((x) => (x.done ? 0 : x.s.totals.saldo));
-  const openV = sum((x) => (x.done ? 0 : x.s.totals.vorschuss));
+  const sum = (arr, f) => C.r2(arr.reduce((a, x) => a + f(x), 0));
   const mName = (m) => new Date(C.toUTC(m + '-01')).toLocaleDateString('de-DE', { month: 'long', timeZone: 'UTC' });
   const e = (v) => C.fmtEur(C.r2(v)).replace(' €', '');
+  const firma = (S.settings.firmenname || '').trim() || 'Firma';
+  // Kontostand (alle Jahre): Kosten minus alles Erhaltene
+  const paid = paidMap();
+  const zs = zahlungen().filter((z) => ST.who === '*' || (z.person || '') === ST.who);
+  const vLinked = new Set(zs.filter((z) => z.art === 'vorschuss' && z.tripId).map((z) => z.tripId));
+  const kosten = sum(all, (x) => x.s.totals.gesamt);
+  const vReisen = sum(all.filter((x) => !vLinked.has(x.l.id)), (x) => x.s.totals.vorschuss);
+  const erhalten = C.r2(sum(zs, (z) => z.betrag) + vReisen);
+  const stand = C.r2(kosten - erhalten);
+  const st3 = { offen: all.filter((x) => !x.done && !paid[x.key]), abgegeben: all.filter((x) => x.done && !paid[x.key]), bezahlt: all.filter((x) => paid[x.key]) };
+  const amt = (arr) => sum(arr, (x) => -x.s.totals.saldo);
+  const zYear = zs.filter((z) => (z.datum || '').slice(0, 4) === ST.year);
   const v = freshView(`<div class="card">
     <div class="grid2"><label class="f"><span>Person</span><select id="stWho"><option value="">Ich</option>${kollegen().map((k) => `<option value="${k.id}" ${ST.who === k.id ? 'selected' : ''}>${h(k.name)}</option>`).join('')}${kollegen().length ? `<option value="*" ${ST.who === '*' ? 'selected' : ''}>Alle zusammen</option>` : ''}</select></label>
     <label class="f"><span>Jahr</span><select id="stYear">${(years.length ? years : [ST.year]).map((y) => `<option ${y === ST.year ? 'selected' : ''}>${y}</option>`).join('')}</select></label></div></div>
-  <div class="card"><h2>Offen (nicht abgegeben)</h2>
-    <table class="sumtbl"><tr><td>Wochen</td><td>${open.length}</td></tr>
-    <tr><td>Erhaltene Vorschüsse, noch nicht abgerechnet</td><td>${C.fmtEur(openV)}</td></tr>
-    <tr class="total"><td>${openSaldo > 0 ? `an ${h((S.settings.firmenname || '').trim() || 'Firma')} zu zahlen` : 'an Mitarbeiter zu zahlen'}</td><td class="${openSaldo > 0 ? 'neg' : ''}">${openSaldo > 0 ? '-' : ''}${C.fmtEur(Math.abs(openSaldo))}</td></tr></table></div>
+  <div class="card"><h2>Kontostand mit der ${h(firma)} <span class="spacer"></span><span style="text-transform:none;letter-spacing:0">alle Jahre</span></h2>
+    <table class="sumtbl"><tr><td>Reisekosten gesamt</td><td>${C.fmtEur(kosten)}</td></tr>
+    <tr><td>Erhaltene Zahlungen</td><td>${C.fmtEur(-erhalten)}</td></tr>
+    ${vReisen ? `<tr><td colspan="2" class="hint" style="text-align:left;padding-top:0">davon ${C.fmtEur(vReisen)} Vorschüsse aus Reisen ohne erfasste Zahlung</td></tr>` : ''}
+    <tr class="total"><td>${stand >= 0 ? `${h(firma)} schuldet ${ST.who === '' ? 'dir' : 'Mitarbeiter'}` : `an ${h(firma)} zurück`}</td><td class="${stand < 0 ? 'neg' : ''}">${stand < 0 ? '-' : ''}${C.fmtEur(Math.abs(stand))}</td></tr></table>
+    <table class="sumtbl" style="margin-top:10px"><tr><td>Wochen nicht abgegeben</td><td>${st3.offen.length} · ${C.fmtEur(amt(st3.offen))}</td></tr>
+    <tr><td>Abgegeben, noch nicht erstattet</td><td>${st3.abgegeben.length} · ${C.fmtEur(amt(st3.abgegeben))}</td></tr>
+    <tr><td>Erstattet</td><td>${st3.bezahlt.length} · ${C.fmtEur(amt(st3.bezahlt))}</td></tr></table>
+    <p class="hint">Beträge je Woche nach Abzug der Vorschüsse aus der Reise.</p></div>
+  <div class="card"><h2>Zahlungen ${h(ST.year)} <span class="spacer"></span><button class="btn small ghost" id="zAdd">＋ Zahlung</button></h2>
+    ${zYear.length ? zYear.map((z) => `<div class="wk" data-zid="${z.id}" style="cursor:pointer"><div class="info"><b>${C.fmtDate(z.datum)}</b> · ${ZART[z.art]}${ST.who === '*' && z.person ? ' · 👤 ' + h(kollegen().find((k) => k.id === z.person)?.kuerzel || '') : ''}
+      <small>${z.art === 'rka' && z.wochen?.length ? `${z.wochen.length} Woche(n)` : ''}${z.tripId && tripById(z.tripId) ? h(tripById(z.tripId).name) : ''}${z.notiz ? ' · ' + h(z.notiz) : ''}</small></div><b class="${z.betrag < 0 ? 'neg' : ''}">${C.fmtEur(z.betrag)}</b><button type="button" class="icon-sm" aria-label="Bearbeiten">✎</button></div>`).join('') + `<table class="sumtbl" style="margin-top:6px"><tr class="total"><td>Summe ${h(ST.year)}</td><td>${C.fmtEur(sum(zYear, (z) => z.betrag))}</td></tr></table>` : '<div class="hint">Noch keine Zahlungen erfasst. Vorschüsse, Erstattungen der Reisekostenabrechnung (RKA) oder sonstige Überweisungen der Firma hier eintragen.</div>'}</div>
   <div class="card"><h2>Kosten ${h(ST.year)}</h2>
     ${Object.keys(months).length ? `<div style="overflow-x:auto"><table class="sumtbl stat"><tr><td></td><td>Spesen</td><td>Belege</td><td>Hotel</td><td>Fahrz.</td><td>Summe</td></tr>
     ${Object.keys(months).sort().map((m) => { const o = months[m]; return `<tr><td>${mName(m)}</td><td>${e(o.spesen)}</td><td>${e(o.belege)}</td><td>${e(o.hotel)}</td><td>${e(o.fahrzeug)}</td><td><b>${e(o.gesamt)}</b></td></tr>`; }).join('')}
-    <tr class="total"><td>Jahr</td><td>${e(sum((x) => x.s.totals.spesenGesamt))}</td><td>${e(sum((x) => x.s.totals.belege))}</td><td>${e(sum((x) => x.s.totals.hotel))}</td><td>${e(sum((x) => x.s.totals.fahrzeug + x.s.totals.kmp))}</td><td>${e(sum((x) => x.s.totals.gesamt))}</td></tr></table></div>
-    <p class="hint">Beträge in €, Spesen nach Verpflegungsabzug. Erhaltene Vorschüsse im Jahr: ${C.fmtEur(sum((x) => x.s.totals.vorschuss))}.</p>` : '<div class="empty">Keine Reisen in diesem Jahr.</div>'}</div>`);
+    <tr class="total"><td>Jahr</td><td>${e(sum(rows, (x) => x.s.totals.spesenGesamt))}</td><td>${e(sum(rows, (x) => x.s.totals.belege))}</td><td>${e(sum(rows, (x) => x.s.totals.hotel))}</td><td>${e(sum(rows, (x) => x.s.totals.fahrzeug + x.s.totals.kmp))}</td><td>${e(sum(rows, (x) => x.s.totals.gesamt))}</td></tr></table></div>
+    <p class="hint">Beträge in €, Spesen nach Verpflegungsabzug.</p>` : '<div class="empty">Keine Reisen in diesem Jahr.</div>'}</div>`);
   v.addEventListener('change', (ev) => { if (ev.target.id === 'stWho') ST.who = ev.target.value; if (ev.target.id === 'stYear') ST.year = ev.target.value; renderStats(); });
+  $('#zAdd').onclick = () => zahlungDialog(null);
+  $$('[data-zid]').forEach((d) => (d.onclick = () => zahlungDialog(zahlungen().find((z) => z.id === d.dataset.zid))));
 }
 
 // ---------------- Einstellungen ----------------
@@ -920,7 +992,7 @@ async function renderSettings() {
   if ($('#bAuto')) $('#bAuto').onchange = (e) => { st.autoBackup = e.target.checked; saveSettings(); };
   $('#gCid').onchange = (e) => { st.gClientId = e.target.value.trim(); saveSettings(); renderSettings(); };
   $('#dKey').onchange = (e) => { st.dbxKey = e.target.value.trim(); saveSettings(); renderSettings(); };
-  $('#stExp').onclick = () => exportJson({ type: 'einstellungen', settings: Object.fromEntries(Object.entries(S.settings).filter(([k]) => !SECRET_KEYS.includes(k))) }, `reisekosten_einstellungen_${today()}.json`);
+  $('#stExp').onclick = () => exportJson({ type: 'einstellungen', settings: Object.fromEntries(Object.entries(S.settings).filter(([k]) => !SECRET_KEYS.includes(k) && k !== 'zahlungen')) }, `reisekosten_einstellungen_${today()}.json`);
   $('#kExp').onclick = () => exportJson({ type: 'kollegen', kollegen: kollegen() }, `reisekosten_kollegen_${today()}.json`);
   const renderK = () => {
     $('#kList').innerHTML = kollegen().length ? kollegen().map((k) => `<div class="wk" data-k="${k.id}" style="cursor:pointer"><div class="info"><b>${h(k.name)}</b><small>${h([k.kuerzel, k.kennzeichen].filter(Boolean).join(' · '))}</small></div><button type="button" class="icon-sm" aria-label="Bearbeiten">✎</button></div>`).join('') : '<div class="hint">Noch keine Kollegen.</div>';
